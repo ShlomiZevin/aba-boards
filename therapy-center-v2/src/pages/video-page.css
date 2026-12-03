@@ -1,0 +1,14 @@
+/* One video, full page — calm: soft background, one big button, no clutter. Classes vp- */
+.vp { min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); background: #fbf3e4; color: #2b2a33; direction: rtl; }
+.vp-top { display: flex; align-items: center; gap: 10px; }
+.vp-top h1 { margin: 0; font-size: 24px; font-weight: 700; }
+.vp-back { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: inherit; border: 1.5px solid #ddd6c8; flex: none; }
+.vp-stage { position: relative; flex: 1; display: grid; place-items: center; min-height: 0; }
+.vp-video { width: 100%; max-height: calc(100dvh - 90px); aspect-ratio: 16 / 9; border-radius: 20px; background: #fff; object-fit: contain; }
+.vp-cover { position: absolute; inset: 0; margin: auto; border: 0; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: inherit; color: inherit; }
+.vp-big { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; background: #7fb98a; color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .15); }
+.vp-cover-label { font-size: 22px; font-weight: 700; background: rgba(255, 255, 255, .9); padding: 4px 16px; border-radius: 999px; }
+.vp-msg { margin: auto; text-align: center; font-size: 18px; }
+.vp-btn { display: inline-block; margin-top: 8px; padding: 10px 18px; border-radius: 999px; background: #fff; border: 1.5px solid #ddd6c8; color: inherit; text-decoration: none; }
+.vp-vertical .vp-video { width: auto; height: 100%; max-height: calc(100dvh - 76px); max-width: 100%; aspect-ratio: 9 / 16; }
+body.video-open { padding: 0 !important; background: #fbf3e4; }

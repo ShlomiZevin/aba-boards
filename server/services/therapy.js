@@ -2079,6 +2079,8 @@ async function updateKid(id, data) {
     'showDino', 'soundsEnabled', 'builderPin',
     // Mini-games: [{ id, enabled, config }] — see src/games/registry.ts
     'games',
+    // Teaching videos: [{ id, enabled }] — see src/videos/registry.ts
+    'videos',
   ];
   for (const field of allowedFields) {
     if (data[field] !== undefined) updates[field] = data[field];

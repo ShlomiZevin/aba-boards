@@ -550,6 +550,14 @@ export interface Kid {
   personalInfo?: string;
   // Mini-games assigned to this kid (see src/games/registry.ts)
   games?: KidGameEntry[];
+  // Teaching videos switched on for this kid (see src/videos/registry.ts)
+  videos?: KidVideoEntry[];
+}
+
+/** A video in the kid's video room, stored on `kids/{kidId}.videos`. */
+export interface KidVideoEntry {
+  id: string;
+  enabled: boolean;
 }
 
 // ==================== MINI-GAMES ====================

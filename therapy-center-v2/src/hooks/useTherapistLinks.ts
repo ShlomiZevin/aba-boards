@@ -17,6 +17,7 @@ export function useTherapistLinks() {
     kidGoals: (kidId: string) => `${prefix}/kid/${kidId}/goals`,
     kidWeek: (kidId: string) => `${prefix}/kid/${kidId}/week`,
     kidGames: (kidId: string) => isParentView ? `/p/${kidId}/games` : `${prefix}/kid/${kidId}/games`,
+    kidVideos: (kidId: string) => isParentView ? `/p/${kidId}/videos` : `${prefix}/kid/${kidId}/videos`,
     kidAgenda: (kidId: string) => isParentView ? `/p/${kidId}/agenda` : `${prefix}/kid/${kidId}/agenda`,
     kidDailyReports: (kidId: string) => isParentView ? `/p/${kidId}/daily-reports` : `${prefix}/kid/${kidId}/daily-reports`,
     kidAgreement: (kidId: string) => isParentView ? `/p/${kidId}/agreement` : `${prefix}/kid/${kidId}/agreement`,

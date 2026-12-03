@@ -166,6 +166,11 @@ router.post('/kids', asyncHandler(async (req, res) => {
 }));
 
 router.put('/kids/:kidId', asyncHandler(async (req, res) => {
+  // The video room is managed by the super admin (Michal) only - nobody else may change a kid's videos.
+  if (req.body && 'videos' in req.body && !req.isSuperAdmin) {
+    if (Object.keys(req.body).length === 1) return res.status(403).json({ error: 'רק מנהלת המערכת יכולה לשנות סרטונים' });
+    delete req.body.videos;
+  }
   const kid = await therapyService.updateKid(req.params.kidId, req.body);
   res.json(kid);
 }));
