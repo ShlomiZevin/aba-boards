@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { studioApi, type StudioCreation, type StudioMode, type StudioReading, type StudioVideoModel, type StudioItem, type StudioTransform } from '../../api/client';
 import Icon from '../Icon';
+import StudioSwitch from './StudioSwitch';
 import './studio.css';
 
 // סטודיו: Michal shares a photo of what the kids built, says or writes what should happen,
@@ -154,7 +155,7 @@ function Progress({ creation, startedAt, compact }: { creation: StudioCreation |
   );
 }
 
-function Recorder({ mode, onText, disabled }: { mode: StudioMode; onText: (t: string) => void; disabled: boolean }) {
+export function Recorder({ mode, onText, disabled }: { mode: StudioMode; onText: (t: string) => void; disabled: boolean }) {
   const [state, setState] = useState<'idle' | 'rec' | 'busy'>('idle');
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState('');
@@ -494,6 +495,7 @@ export default function Studio() {
         <h1 className="nb-h1">סטודיו <mark className="hl-pink">קסם</mark></h1>
         <p className="nb-muted">תמונה של מה שהילדים בנו, ומה את רוצה שיקרה. אני אדאג לשאר.</p>
       </header>
+      <StudioSwitch on="magic" />
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => pick(e.target.files?.[0])} />
 

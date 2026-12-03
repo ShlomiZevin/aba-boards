@@ -559,6 +559,25 @@ model pages** — they are regenerated from `_src`.
 
 ---
 
+## Cards (כרטיסיות) — inside סטודיו קסם, Michal only
+
+Printable picture cards, A4, for printing and laminating. Michal writes (or records) what she needs in her own
+words; Claude Sonnet plans the set (pages, cards, Hebrew labels with the taught word in colour, layout, style);
+Piko draws each picture (GPT Image flare, square, low — the same path as סטודיו קסם, ~$0.025 a picture).
+Changes are asked in words too ("add purple", "a cup instead of the bottle"); unchanged cards keep their pictures.
+
+- Server: `services/cards.js`, `routes/cards.js` mounted at `/api/therapy/cards` (admin + super admin only).
+- Firestore: `cardSets/{id}` (the plan + card status), `cardImages/{id}` (the JPEG as a data URL, ~50-100KB),
+  `cardLibrary/{sha1(adminId|style|subject)}` → imageId, so "red ball, toy style" is drawn once and reused.
+- Pictures are drawn up to 8 at a time; every `GET /sets/:id` moves the set forward (the page polls every 3s).
+- UI: `v2/pages/CardsStudio.tsx` + `cards.css`, routes `/studio/cards` and `/studio/cards/:setId`, a switch at
+  the top of the Studio (`StudioSwitch.tsx`). The A4 sheet is sized in container units, so the same markup is the
+  screen preview and the printed page; printing renders the sheets through a portal and hides the app.
+- Styles: toy (default, glossy like her colour cards) · flat · photo · line (for colouring). Cards per page:
+  1, 2, 4, 6, 8, 9, 10, 12 — a short last page keeps the same card size.
+
+---
+
 ## Running Locally
 
 ```bash

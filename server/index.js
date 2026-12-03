@@ -6,6 +6,7 @@ const cors = require('cors');
 
 const avatarRoutes = require('./routes/avatar');
 const therapyRoutes = require('./routes/therapy');
+const cardsRoutes = require('./routes/cards');
 const mcpRoutes = require('./routes/mcp');
 const { router: adminRoutes, publicRouter: adminPublicRoutes } = require('./routes/admin');
 const { router: paypalRoutes, publicRouter: webhookRoutes } = require('./routes/paypal');
@@ -94,6 +95,7 @@ app.use('/api/admin', adminPublicRoutes);                          // public: /s
 app.use('/api/admin', authenticate, adminRoutes);                  // protected: all other admin routes
 app.use('/api/admin/subscription', authenticate, paypalRoutes);    // protected: PayPal subscription routes
 app.use('/api/webhooks', webhookRoutes);                           // public: PayPal webhook
+app.use('/api/therapy/cards', authenticate, requireActiveSubscription, cardsRoutes); // כרטיסיות (Michal)
 app.use('/api/therapy', authenticate, requireActiveSubscription, therapyRoutes);
 
 // Health check

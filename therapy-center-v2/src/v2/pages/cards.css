@@ -1,0 +1,125 @@
+/* כרטיסיות — mobile first. The A4 sheet is sized in container units (1cqw = 2.1mm on paper), so the same
+   markup is a scaled preview on screen and a true A4 page in print. */
+html.nb .cs { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+html.nb .cs-h2 { font-size: 22px; margin: 0 0 10px; }
+
+/* new request */
+html.nb .cs-new, html.nb .cs-controls { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+html.nb .cs-text {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; padding: 12px 14px; border-radius: 14px;
+  border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); font: 17px/1.5 var(--f-body);
+}
+html.nb .cs-text:focus { outline: none; border-color: var(--pen); background: var(--card); }
+html.nb .cs-new-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+html.nb .cs-go { min-height: 54px; font-size: 18px; display: inline-flex; align-items: center; gap: 8px; }
+html.nb .cs-wait { margin: 0; display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--m-yellow); font-size: 15px; }
+html.nb .cs-wait svg { color: var(--pen); animation: st-spin 1.6s linear infinite; flex: none; }
+html.nb .cs-err { margin: 0; color: var(--red); font-weight: 600; font-size: 15px; }
+
+/* my sets */
+html.nb .cs-sets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+html.nb .cs-set { display: flex; align-items: center; gap: 12px; padding: 10px; text-decoration: none; color: var(--ink); border-inline-start: 5px solid var(--accent); }
+html.nb .cs-cover { flex: none; width: 64px; height: 64px; border-radius: 12px; background: var(--paper-2); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+html.nb .cs-cover img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+html.nb .cs-set-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html.nb .cs-set-body b { font-size: 17px; }
+html.nb .cs-set-body small { color: var(--muted); font-size: 13.5px; }
+
+/* one set */
+html.nb .cs-top { display: flex; flex-direction: column; gap: 6px; }
+html.nb .cs-back { display: inline-flex; align-items: center; gap: 4px; color: var(--pen); text-decoration: none; font-weight: 600; font-size: 15px; }
+html.nb .cs-title { margin: 0; }
+html.nb .cs-note { margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--m-yellow); font-size: 15px; line-height: 1.45; }
+html.nb .cs-note svg { flex: none; margin-top: 2px; color: var(--pen); }
+html.nb .cs-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+html.nb .cs-print { min-height: 54px; font-size: 18px; display: inline-flex; align-items: center; gap: 8px; }
+html.nb .cs-status { font-size: 15px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 8px; }
+html.nb .cs-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pen); animation: cs-pulse 1.2s ease-in-out infinite; }
+@keyframes cs-pulse { 50% { opacity: .3; } }
+
+html.nb .cs-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html.nb .cs-row > .st-label { min-width: 64px; }
+html.nb .cs-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+html.nb .cs-chip {
+  min-height: 40px; min-width: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line);
+  background: var(--card); color: var(--ink-2); font: 600 15px var(--f-body); cursor: pointer;
+}
+html.nb .cs-chip.num { padding: 0 10px; }
+html.nb .cs-chip.is-on { border: 2px solid var(--pen); background: var(--pen-soft); color: var(--pen); }
+html.nb .cs-chip:disabled { opacity: .6; cursor: default; }
+html.nb .cs-switch { cursor: pointer; font-size: 15.5px; }
+html.nb .cs-switch input { width: 22px; height: 22px; accent-color: var(--pen); }
+html.nb .cs-change { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1.5px dashed var(--line); }
+html.nb .cs-apply { min-height: 48px; padding: 0 22px; font-size: 16px; }
+
+/* preview: sheets stacked, each a scaled A4 */
+html.nb .cs-preview { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+html.nb .cs-foot { display: flex; justify-content: center; padding-bottom: 24px; }
+html.nb .cs-confirm { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; }
+html.nb .cs-danger { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--red); color: #fff; font: 600 14px var(--f-body); cursor: pointer; }
+
+/* ---------- the sheet (screen preview and print share it) ---------- */
+.cs-sheet {
+  container-type: inline-size;
+  box-sizing: border-box; width: 100%; aspect-ratio: 210 / 297; background: #fff; color: #2A2140; direction: rtl;
+  display: flex; flex-direction: column; gap: 2.4cqw; padding: 4.8cqw;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.cs-sheet.is-screen { max-width: 560px; border-radius: 6px; box-shadow: 0 1px 0 rgba(42,33,64,.05), 0 10px 26px -12px rgba(42,33,64,.35); }
+.cs-sheet-title { display: flex; align-items: center; justify-content: center; gap: 1.6cqw; font: 400 5.4cqw/1.1 'Secular One', 'Heebo', sans-serif; color: var(--accent-text); }
+.cs-sheet-title i { width: 3.4cqw; height: 3.4cqw; border-radius: 50%; background: var(--accent); }
+.cs-grid {
+  flex: 1; min-height: 0; display: grid; gap: 2.4cqw;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+}
+.cs-card {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 1.6cqw; gap: .8cqw;
+  border: .75cqw solid var(--accent); border-radius: 3cqw; font: inherit; color: inherit; text-align: center;
+  background: linear-gradient(180deg, #fff 55%, color-mix(in srgb, var(--accent) 7%, #fff));
+}
+button.cs-card { cursor: pointer; }
+button.cs-card:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.cs-pic { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+.cs-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cs-pic-wait { width: 40%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, #fff); animation: cs-pulse 1.2s ease-in-out infinite; }
+.cs-pic-msg { font: 600 3cqw 'Heebo', sans-serif; color: #9a8fa8; padding: 2cqw; }
+.cs-label { font: 400 var(--fs, 4cqw)/1.15 'Secular One', 'Heebo', sans-serif; color: #2A2140; overflow-wrap: anywhere; }
+.cs-hl { color: var(--accent-text); }
+.cs-sheet.n1 { --fs: 10cqw; } .cs-sheet.n2 { --fs: 7.5cqw; } .cs-sheet.n4 { --fs: 5.6cqw; } .cs-sheet.n6 { --fs: 4.8cqw; }
+.cs-sheet.n8 { --fs: 4.2cqw; } .cs-sheet.n9 { --fs: 3.6cqw; } .cs-sheet.n10 { --fs: 3.9cqw; } .cs-sheet.n12 { --fs: 3.3cqw; }
+.cs-sheet.n1 .cs-card { border-width: 1.2cqw; border-radius: 5cqw; padding: 4cqw; }
+.cs-sheet.n2 .cs-card, .cs-sheet.n4 .cs-card { border-width: 1cqw; border-radius: 4cqw; }
+
+/* card editor */
+html.nb .cs-modal { position: fixed; inset: 0; z-index: 60; background: rgba(42,33,64,.45); display: flex; align-items: flex-end; justify-content: center; }
+html.nb .cs-modal-box {
+  position: relative; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+}
+@media (min-width: 700px) { html.nb .cs-modal { align-items: center; } html.nb .cs-modal-box { border-radius: 22px; } }
+html.nb .cs-x { position: absolute; top: 10px; inset-inline-end: 10px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--paper-2); color: var(--ink); cursor: pointer; display: grid; place-items: center; z-index: 1; }
+html.nb .cs-one { aspect-ratio: 1 / 1.1; max-width: 260px; align-self: center; padding: 2cqw; box-shadow: none; --fs: 7.5cqw; }
+html.nb .cs-field { display: flex; flex-direction: column; gap: 6px; }
+html.nb .cs-field input, html.nb .cs-redo input {
+  min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); font: 17px var(--f-body);
+}
+html.nb .cs-redo { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1.5px dashed var(--line); }
+html.nb .cs-redo .nb-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; }
+html.nb .cs-remove { align-self: center; border: 0; background: none; color: var(--red); font: 600 14.5px var(--f-body); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px; }
+
+/* ---------- print: only the A4 sheets ---------- */
+.cs-print-root { display: none; }
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  body > *:not(.cs-print-root) { display: none !important; }
+  .cs-print-root { display: block; }
+  .cs-print-root .cs-sheet { width: 210mm; height: 297mm; aspect-ratio: auto; break-after: page; page-break-after: always; overflow: hidden; }
+  .cs-print-root .cs-sheet:last-child { break-after: auto; page-break-after: auto; }
+}
+
+/* סטודיו קסם switch: magic from a photo | cards */
+html.nb .sw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 16px; background: var(--paper-2); border: 1.5px solid var(--line); }
+html.nb .sw a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border-radius: 12px; text-decoration: none; color: var(--ink-2); font-weight: 600; font-size: 15.5px; }
+html.nb .sw a.is-on { background: var(--card); color: var(--pen); box-shadow: var(--shadow-paper); }

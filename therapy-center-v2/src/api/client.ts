@@ -257,6 +257,34 @@ export const studioApi = {
   },
 };
 
+// כרטיסיות - printable picture cards (Michal). Planned by Claude, drawn by Piko, on the server.
+export type CardStyle = 'toy' | 'flat' | 'photo' | 'line';
+export interface CardItem { id: string; label: string; highlight: string; subject: string; status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null }
+export interface CardPage { id: string; title: string; accent: string; cards: CardItem[] }
+export interface CardSet {
+  id: string; request: string; title: string; note: string; style: CardStyle; perPage: number; labels: boolean;
+  usd: number; createdAt: string | null; updatedAt: string | null; pages: CardPage[];
+}
+export interface CardSetSummary { id: string; title: string; style: CardStyle; createdAt: string | null; usd: number; pages: number; cards: number; done: number; cover: string | null; accent: string | null }
+
+export const cardsApi = {
+  list: () => fetchApi<CardSetSummary[]>('/cards/sets'),
+  get: (id: string) => fetchApi<CardSet>(`/cards/sets/${id}`),
+  create: (request: string) => fetchApi<CardSet>('/cards/sets', { method: 'POST', body: JSON.stringify({ request }) }),
+  revise: (id: string, instruction: string) => fetchApi<CardSet>(`/cards/sets/${id}/revise`, { method: 'POST', body: JSON.stringify({ instruction }) }),
+  update: (id: string, patch: Partial<Pick<CardSet, 'title' | 'perPage' | 'labels' | 'style'>> & { pages?: { id: string; title?: string; accent?: string }[] }) =>
+    fetchApi<CardSet>(`/cards/sets/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateCard: (id: string, cardId: string, patch: { label?: string; highlight?: string; redo?: boolean; hint?: string; remove?: boolean }) =>
+    fetchApi<CardSet>(`/cards/sets/${id}/cards/${cardId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  remove: (id: string) => fetchApi<{ ok: boolean }>(`/cards/sets/${id}`, { method: 'DELETE' }),
+  // picture bytes need the auth header, so they come as a blob (an <img src> can't send it)
+  image: async (imageId: string): Promise<Blob> => {
+    const r = await fetch(`${API_BASE}/cards/images/${imageId}`, { headers: getAuthHeaders() });
+    if (!r.ok) throw new Error('image ' + r.status);
+    return r.blob();
+  },
+};
+
 // Practitioners API
 export const practitionersApi = {
   getForKid: (kidId: string) =>

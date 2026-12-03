@@ -9,12 +9,15 @@ import Today from './v2/pages/Today';
 import Kids from './v2/pages/Kids';
 import McpConnect from './v2/pages/McpConnect';
 import Studio from './v2/pages/Studio';
+import CardsStudio from './v2/pages/CardsStudio';
 import { DocPage, GeneralDocs } from './v2/pages/Docs';
 import KidDetail from './pages/KidDetail';
 import GamePage from './pages/GamePage';
 import AgendaPage from './pages/AgendaPage';
 import GoalsWeek from './v2/pages/GoalsWeek';
 import GamesRoom from './v2/pages/GamesRoom';
+import VideosRoom from './v2/pages/VideosRoom';
+import VideoPage from './pages/VideoPage';
 import DailyReportsPage from './pages/DailyReportsPage';
 import GoalsPage from './pages/GoalsPage';
 import AgreementPage from './pages/AgreementPage';
@@ -113,6 +116,7 @@ function TherapistRoutes() {
         {/* The agenda has its own full-page look, so it sits outside the shell */}
         <Route path="/kid/:kidId/agenda" element={<AgendaPage />} />
         <Route path="/kid/:kidId/daily-reports/*" element={<DailyReportsPage />} />
+        <Route path="/kid/:kidId/video/:videoId" element={<VideoPage />} />
         <Route path="*" element={<TherapistShell><Routes>
           <Route path="/" element={<Today />} />
           <Route path="/kids" element={<Kids />} />
@@ -121,6 +125,7 @@ function TherapistRoutes() {
           <Route path="/kid/:kidId/week" element={<GoalsWeek />} />
           <Route path="/kid/:kidId/games" element={<GamesRoom />} />
           <Route path="/kid/:kidId/game/:gameId" element={<GamePage />} />
+          <Route path="/kid/:kidId/videos" element={<VideosRoom />} />
           <Route path="/forms" element={<FormsOverview />} />
           <Route path="/notifications" element={<TherapistNotifications />} />
           <Route path="/chat" element={<ChatCenter />} />
@@ -159,6 +164,8 @@ function ParentRoutes() {
         <Route path="/" element={<KidDetail />} />
         <Route path="/games" element={<GamesRoom />} />
         <Route path="/game/:gameId" element={<GamePage />} />
+        <Route path="/videos" element={<VideosRoom />} />
+        <Route path="/video/:videoId" element={<VideoPage />} />
         <Route path="/agenda" element={<AgendaPage />} />
         <Route path="/daily-reports/*" element={<DailyReportsPage />} />
         <Route path="/agreement" element={<AgreementPage />} />
@@ -242,6 +249,8 @@ function App() {
             <Route path="/kid/:kidId/agreement" element={<AdminLayout><AgreementPage /></AdminLayout>} />
             <Route path="/kid/:kidId/games" element={<AdminLayout><GamesRoom /></AdminLayout>} />
             <Route path="/kid/:kidId/game/:gameId" element={<AuthGuard><GamePage /></AuthGuard>} />
+            <Route path="/kid/:kidId/videos" element={<AdminLayout><VideosRoom /></AdminLayout>} />
+            <Route path="/kid/:kidId/video/:videoId" element={<AuthGuard><VideoPage /></AuthGuard>} />
             <Route path="/kid/:kidId/agenda" element={<AuthGuard><AgendaPage /></AuthGuard>} />
             <Route path="/kid/:kidId/daily-reports/*" element={<AuthGuard><DailyReportsPage /></AuthGuard>} />
             <Route path="/forms" element={<AdminLayout><FormsOverview /></AdminLayout>} />
@@ -269,6 +278,8 @@ function App() {
             <Route path="/install-app" element={<AdminLayout><InstallApp /></AdminLayout>} />
             <Route path="/mcp-connect" element={<AdminLayout><McpConnect /></AdminLayout>} />
             <Route path="/studio" element={<AdminLayout><Studio /></AdminLayout>} />
+            <Route path="/studio/cards" element={<AdminLayout><CardsStudio /></AdminLayout>} />
+            <Route path="/studio/cards/:setId" element={<AdminLayout><CardsStudio /></AdminLayout>} />
 
             {/* Public board builder — PIN-protected, no admin auth */}
             <Route path="/build/:kidId" element={<BoardBuilder isPublic />} />
