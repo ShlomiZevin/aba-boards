@@ -13,6 +13,17 @@ import './studio.css';
 const EXPECTED_S: Record<StudioMode, number> = { video: 170, images: 40 };
 const isFinal = (s: string) => s === 'done' || s === 'failed';
 const allFinal = (c?: StudioCreation | null) => !!c && c.items.every(i => isFinal(i.status));
+// keep asking the server while a failed video is still being analysed
+const settled = (c?: StudioCreation | null) => allFinal(c) && c!.diagnosis?.status !== 'pending';
+
+function loadUrl(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('bad image'));
+    img.src = src;
+  });
+}
 
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -286,6 +297,66 @@ function dayLabel(iso: string | null) {
 const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '');
 const startOf = (c: StudioCreation) => (c.createdAt ? Date.parse(c.createdAt) : Date.now());
 
+// A failed video: why it failed (Claude looked at the photo and the model's error), what she can do,
+// and, when the photo is the problem, "clean it for me" → see the clean photo → make the video from it.
+function Diagnosis({ c: given, onUse }: { c: StudioCreation; onUse: (image: string, c: StudioCreation) => void }) {
+  const [state, setState] = useState<'' | 'busy' | 'error'>('');
+  const [err, setErr] = useState('');
+  const [clean, setClean] = useState<string | null>(null);
+  const failedVideo = given.mode === 'video' && given.items.length > 0 && given.items.every(i => i.status === 'failed');
+  // the server analyses when one creation is asked for (the list doesn't), so ask until it is ready
+  const { data: one } = useQuery({
+    queryKey: ['studio', given.id],
+    queryFn: () => studioApi.get(given.id),
+    enabled: failedVideo && given.diagnosis?.status !== 'ready',
+    refetchInterval: q => (q.state.data?.data?.diagnosis?.status === 'pending' ? 4000 : false),
+  });
+  const c = one?.data && given.diagnosis?.status !== 'ready' ? one.data : given;
+  const d = c.diagnosis;
+  if (!failedVideo) return null;
+  if (!d && one?.data) return null; // too old to analyse
+  if (!d || d.status === 'pending') {
+    return <p className="st-diag is-busy"><Icon name="sparkle" size={18} /> בודקת למה זה לא הצליח…</p>;
+  }
+  async function doClean() {
+    setState('busy'); setErr('');
+    const res = await studioApi.clean(c.id);
+    if (res.success && res.data) { setClean(res.data.image); setState(''); }
+    else { setState('error'); setErr(res.error || 'לא הצלחתי לנקות את התמונה. אפשר לנסות שוב.'); }
+  }
+  return (
+    <div className="st-diag nb-card">
+      <p className="st-diag-why"><Icon name="sparkle" size={18} /> <span><b>למה זה לא הצליח:</b> {d.reason}</span></p>
+      {d.tips.length > 0 && (
+        <div>
+          <span className="st-label">מה אפשר לעשות:</span>
+          <ul className="st-diag-tips">{d.tips.map(t => <li key={t}>{t}</li>)}</ul>
+        </div>
+      )}
+      {d.canClean && !clean && (
+        <button type="button" className="nb-btn st-diag-go" onClick={doClean} disabled={state === 'busy'}>
+          <Icon name="sparkle" size={18} /> {state === 'busy' ? 'מנקה את התמונה… (כחצי דקה)' : 'נקי לי את התמונה'}
+        </button>
+      )}
+      {state === 'error' && <p className="st-error">{err}</p>}
+      {clean && (
+        <div className="st-diag-clean">
+          <div className="st-diag-pair">
+            {c.thumb && <figure><img src={c.thumb} alt="התמונה המקורית" /><figcaption>לפני</figcaption></figure>}
+            <figure><img src={clean} alt="התמונה אחרי הניקוי" /><figcaption>אחרי</figcaption></figure>
+          </div>
+          <button type="button" className="nb-btn st-diag-go" onClick={() => onUse(clean, c)}>
+            <Icon name="film" size={18} /> צרי את הסרטון מהתמונה הנקייה
+          </button>
+          <button type="button" className="nb-btn-ghost" onClick={doClean} disabled={state === 'busy'}>
+            <Icon name="refresh" size={18} /> {state === 'busy' ? 'מנקה שוב…' : 'לנקות שוב'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GalleryCard({ c, onOpen }: { c: StudioCreation; onOpen: () => void }) {
   const first = c.items.find(i => i.status === 'done');
   const cover = first?.kind === 'video' ? first.poster : first?.url;
@@ -422,7 +493,7 @@ export default function Studio() {
     queryKey: ['studio', run?.id],
     queryFn: () => studioApi.get(run!.id!),
     enabled: !!run?.id,
-    refetchInterval: q => allFinal(q.state.data?.data) ? false : 4000,
+    refetchInterval: q => settled(q.state.data?.data) ? false : 4000,
   });
   const current = run?.id ? runRes?.data || null : null;
   const finished = allFinal(current);
@@ -455,13 +526,15 @@ export default function Studio() {
     }
   }
 
-  async function go(model: StudioVideoModel = videoModel) {
-    if (!photo) return;
+  async function go(model: StudioVideoModel = videoModel, over?: { photo: { image: string; thumb: string }; wish: string; mode: StudioMode; transform: StudioTransform }) {
+    const p = over?.photo || photo;
+    if (!p) return;
+    const m = over?.mode || mode;
     if (model !== videoModel) setVideoModel(model);
     setError('');
     setRun({ id: null, startedAt: Date.now() });
     setTimeout(() => workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-    const res = await studioApi.create({ image: photo.image, thumb: photo.thumb, wish: wish.trim(), mode, videoModel: mode === 'video' ? model : undefined, transform: mode === 'video' ? transform : undefined, build: reading?.build, description: reading?.description });
+    const res = await studioApi.create({ image: p.image, thumb: p.thumb, wish: (over ? over.wish : wish).trim(), mode: m, videoModel: m === 'video' ? model : undefined, transform: m === 'video' ? (over?.transform || transform) : undefined, build: over ? undefined : reading?.build, description: over ? undefined : reading?.description });
     if (!res.success || !res.data) {
       setRun(null);
       setError(res.error || 'משהו השתבש. אפשר לנסות שוב.');
@@ -470,6 +543,22 @@ export default function Studio() {
     qc.setQueryData(['studio', res.data.id], { success: true, data: res.data });
     setRun({ id: res.data.id, startedAt: Date.now() - 4000 });
     qc.invalidateQueries({ queryKey: ['studio'], exact: true });
+  }
+
+  // the clean photo from a failed video's analysis becomes the photo, and the same wish runs again
+  async function useClean(image: string, c: StudioCreation) {
+    try {
+      const img = await loadUrl(image);
+      const next = { image: toJpeg(img, 1536, 0.88), thumb: toJpeg(img, 360, 0.72) };
+      const model = (videoModelOf(c) as StudioVideoModel) || videoModel;
+      const t: StudioTransform = c.transform === 'words' ? 'words' : 'end';
+      setOpenId(null);
+      setPhoto(next); setReading(null); setWish(c.wish); setMode('video'); setTransform(t);
+      if (tab !== 'new') goTab('new');
+      await go(model, { photo: next, wish: c.wish, mode: 'video', transform: t });
+    } catch {
+      setError('לא הצלחתי לפתוח את התמונה הנקייה. נסי שוב.');
+    }
   }
 
   async function remove(id: string) {
@@ -611,6 +700,7 @@ export default function Studio() {
               <button type="button" className="nb-btn-ghost" onClick={() => go()}><Icon name="refresh" size={18} /> לנסות שוב</button>
             </div>
           )}
+          <Diagnosis key={current.id} c={current} onUse={useClean} />
           <div className="st-next">
             {!someFailed && videoModelOf(current) === 'mini' && (
               <button type="button" className="nb-btn st-upgrade" onClick={() => go('fast')}><Icon name="sparkle" size={18} /> אהבתי! עכשיו עם פנים נאמנות</button>
@@ -636,6 +726,7 @@ export default function Studio() {
             {opened.note && <p className="st-note"><Icon name="sparkle" size={16} /> {opened.note}</p>}
             {allFinal(opened) ? <Result creation={opened} /> : <Progress creation={opened} startedAt={startOf(opened)} />}
             {opened.items.every(i => i.status === 'failed') && <p className="st-error">היצירה הזאת לא הצליחה.</p>}
+            <Diagnosis key={opened.id} c={opened} onUse={useClean} />
             {/* for debugging: exactly what was sent to the model, closed by default */}
             {opened.prompt && (
               <details className="st-adv">

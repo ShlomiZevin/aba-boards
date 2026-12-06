@@ -576,6 +576,18 @@ Changes are asked in words too ("add purple", "a cup instead of the bottle"); un
 - Styles: toy (default, glossy like her colour cards) · flat · photo · line (for colouring). Cards per page:
   1, 2, 4, 6, 8, 9, 10, 12 — a short last page keeps the same card size.
 
+## סטודיו קסם — when a video fails (analysis + clean the photo)
+
+The video model (Seedance via Piko) refuses photos with anything that may be copyrighted: a superhero toy, a known
+character, a printed / branded shirt, logos ("The generated video may involve copyrighted or trademarked content").
+- When a video fails, `GET /studio/creations/:id` runs `diagnose()` (Claude looks at the photo + the model's error)
+  and saves `diagnosis` = { reason, tips, canClean, cleanPrompt } on the creation. It runs INSIDE the request on
+  purpose: Cloud Run gives no CPU to work left running after a response. The list never analyses.
+- `POST /studio/creations/:id/clean` — GPT Image (flare, medium) swaps what was found for plain things and returns
+  the photo (not saved). The page shows before/after; "צרי את הסרטון מהתמונה הנקייה" makes a new creation from it.
+- `studioSources/{id}` keeps the full photo of a video privately (a child's photo: never git / public) until the
+  video is done or removed; older creations fall back to the 360px thumb (softer clean).
+
 ---
 
 ## Running Locally

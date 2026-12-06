@@ -229,6 +229,8 @@ export interface StudioCreation {
   id: string; mode: StudioMode; wish: string; prompt: string; description: string;
   thumb: string | null; usd: number; createdAt: string | null; items: StudioItem[];
   note?: string; transform?: StudioTransform | null; endPrompt?: string | null;
+  // why a video failed and what she can do (filled in a few seconds after the failure)
+  diagnosis?: { status: 'pending' | 'ready'; reason: string; tips: string[]; canClean: boolean } | null;
 }
 export interface StudioReading { description: string; build: string; ideas: { video: string[]; images: string[] } }
 
@@ -242,6 +244,8 @@ export const studioApi = {
   get: (id: string) => fetchApi<StudioCreation>(`/studio/creations/${id}`),
   list: () => fetchApi<StudioCreation[]>('/studio/creations'),
   options: () => fetchApi<StudioOptions>('/studio/options'),
+  // the photo with the things the video model refused swapped for plain ones (not saved: she decides)
+  clean: (id: string) => fetchApi<{ image: string; usd: number; fromThumb: boolean }>(`/studio/creations/${id}/clean`, { method: 'POST' }),
   // the finished file's bytes, through our server (Piko's storage won't hand them to the browser)
   file: async (id: string, jobId: string): Promise<Blob> => {
     const r = await fetch(`${API_BASE}/studio/creations/${id}/file/${encodeURIComponent(jobId)}`, { headers: getAuthHeaders() });

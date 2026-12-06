@@ -11,7 +11,13 @@
 //              'end' (default): first a picture of the final creature in the same place, then the video goes
 //              from the photo to it. 'words': the video model gets only the description.
 //
-// Firestore: studioCreations/{id} = { adminId, mode, wish, prompt, description, thumb, items[], usd, createdAt, updatedAt }
+// Firestore: studioCreations/{id} = { adminId, mode, wish, prompt, description, thumb, items[], usd, diagnosis, createdAt, updatedAt }
+//            studioSources/{id}  = { adminId, image }  the full photo of a video, private (a child's photo: never in
+//            git or a public URL). Kept only while the video can still fail; deleted when it is done or removed.
+// When a video fails (the model often refuses photos with a known character, a superhero toy, a logo or a printed
+// shirt), Claude looks at the photo + the model's error and tells Michal in plain Hebrew why and what to do
+// (diagnosis); if the photo is the problem it can offer to clean it (an image edit that swaps those things for
+// plain ones) and she makes the video again from the clean photo.
 //   items[] = { jobId, kind: 'image'|'video', model, status (queued → working → running → saving → done | failed), progress, url, poster, urlAt, w, h, dur, usd, error }
 // Files stay on Piko; a done item's 6-hour url is refreshed from GET /jobs/:id when it gets old.
 
@@ -24,6 +30,10 @@ const MODEL = 'claude-sonnet-5-5';
 const COLLECTION = 'studioCreations';
 const URL_TTL_MS = 5 * 60 * 60 * 1000; // Piko links live 6 h; refresh after 5
 const MAX_IMAGE = 12 * 1024 * 1024;
+const SOURCES = 'studioSources';
+const MAX_SOURCE_CHARS = 950 * 1024; // a Firestore doc holds 1 MB
+const DIAGNOSE_DAYS = 14;            // older failures get no analysis
+const diagnosing = new Set();
 
 const IMAGE_SETUP = { models: ['flare', 'sunburst'], size: 'story', quality: 'medium' };
 const VIDEO_SETUP = { duration: 6, quality: '480p', ratio: '9:16' };
@@ -167,6 +177,9 @@ function serialize(id, d) {
   return {
     id, mode: d.mode, wish: d.wish || '', prompt: d.prompt || '', description: d.description || '',
     thumb: d.thumb || null, usd: d.usd || 0, createdAt: toIso(d.createdAt), note: d.note || '', transform: d.transform || null, endPrompt: d.endPrompt || null,
+    diagnosis: d.diagnosis ? {
+      status: d.diagnosis.status, reason: d.diagnosis.reason || '', tips: d.diagnosis.tips || [], canClean: !!d.diagnosis.canClean,
+    } : null,
     items: (d.items || []).map(i => ({
       jobId: i.jobId, kind: i.kind, model: i.model || null, status: i.status,
       url: i.url || null, poster: i.poster || null, w: i.w || null, h: i.h || null, dur: i.dur || null,
@@ -212,6 +225,9 @@ async function create(req, { image, thumb, wish, mode, description, videoModel, 
     items, usd: frame?.usd || 0, createdAt: now, updatedAt: now,
   };
   await getDb().collection(COLLECTION).doc(id).set(doc);
+  if (mode === 'video' && image.length <= MAX_SOURCE_CHARS) {
+    await getDb().collection(SOURCES).doc(id).set({ adminId: req.adminId, image }).catch(err => console.error(`[studio] ${id} source not kept:`, err.message));
+  }
   console.log(`[studio] ${id} ${mode} started: ${items.map(i => `${i.model}:${i.jobId}`).join(', ')}`);
   return serialize(id, doc);
 }
@@ -230,6 +246,7 @@ async function refresh(id, d) {
         if (item.status !== 'done') console.log(`[studio] ${id} ${item.model}:${item.jobId} done usd=${next.usd}`);
       } else if (job.status === 'failed') {
         next.error = piko.friendly('failed');
+        next.reason = String(job.error || '').slice(0, 500);
         console.log(`[studio] ${id} ${item.model}:${item.jobId} failed: ${job.error || ''}`);
       }
       if (next.status !== item.status || next.url !== item.url || next.progress !== item.progress) changed = true;
@@ -239,12 +256,122 @@ async function refresh(id, d) {
       return item;
     }
   }));
-  if (!changed) return d;
+  if (!changed) return afterRefresh(id, d);
   const usd = Math.round((items.reduce((s, i) => s + (i.usd || 0), 0) + (d.frame?.usd || 0)) * 10000) / 10000;
   const next = { ...d, items, usd, updatedAt: new Date() };
   await getDb().collection(COLLECTION).doc(id).update({ items, usd, updatedAt: next.updatedAt });
   if (items.every(i => isFinal(i.status))) console.log(`[studio] ${id} ${d.mode} finished, total usd=${usd}`);
-  return next;
+  return afterRefresh(id, next);
+}
+
+// Once a video is final and done, its private photo is no longer needed.
+function afterRefresh(id, d) {
+  if (d.mode !== 'video' || !(d.items || []).length || !d.items.every(i => isFinal(i.status))) return d;
+  if (d.items.some(i => i.status === 'done')) {
+    if (!d.sourceGone) {
+      d.sourceGone = true;
+      getDb().collection(SOURCES).doc(id).delete()
+        .then(() => getDb().collection(COLLECTION).doc(id).update({ sourceGone: true }))
+        .catch(() => {});
+    }
+  }
+  return d;
+}
+
+// A failed video (recent) without a finished analysis. Run inside the request: Cloud Run gives no CPU
+// to work left running after the response, so get() waits for it (~10 s).
+function needsDiagnosis(d) {
+  if (d.mode !== 'video' || !(d.items || []).length || !d.items.every(i => i.status === 'failed')) return false;
+  const created = d.createdAt && typeof d.createdAt.toDate === 'function' ? d.createdAt.toDate() : new Date(d.createdAt || 0);
+  if (Date.now() - created.getTime() > DIAGNOSE_DAYS * 864e5) return false;
+  if (!d.diagnosis) return true;
+  return d.diagnosis.status === 'pending' && Date.now() - (d.diagnosis.at || 0) > 2 * 60 * 1000;
+}
+
+async function sourceOf(id, d) {
+  const snap = await getDb().collection(SOURCES).doc(id).get();
+  return snap.exists ? snap.data().image : d.thumb;
+}
+
+// Why did the video fail, and what can Michal do? Saved on the creation as `diagnosis`.
+async function diagnose(id) {
+  if (diagnosing.has(id)) return;
+  diagnosing.add(id);
+  try {
+    const ref = getDb().collection(COLLECTION).doc(id);
+    const d = (await ref.get()).data();
+    if (!d || d.diagnosis?.status === 'ready') return;
+    await ref.update({ diagnosis: { status: 'pending', at: Date.now() } });
+    const image = await sourceOf(id, d);
+    const reasons = await Promise.all((d.items || []).map(async i => i.reason || (await piko.getJob(i.jobId).catch(() => null))?.error || ''));
+    const errors = [...new Set(reasons.filter(Boolean))].join(' | ') || '(no message)';
+    let diagnosis;
+    try {
+      const out = await askClaude(image, `${CONTEXT}
+
+An image-to-video model was asked to make a 6-second video from this photo (the photo is the first frame) and it FAILED.
+The model's error: "${errors}"
+Michal's wish (Hebrew): "${d.wish || ''}"
+The prompt that was sent: "${d.prompt || ''}"${d.endPrompt ? `\nThe last frame was drawn from: "${d.endPrompt}"` : ''}
+
+Explain to Michal why it most likely failed and what she can do. She is a therapist, not technical: plain, warm, short Hebrew.
+The usual reason is that the video model refuses anything that may be copyrighted or a trademark: a known character or
+superhero (as a toy, a figure, a picture, a costume), famous-brand toys, cartoon or brand prints, logos or printed words
+and graphics on clothes, bags or the wall, a celebrity, or a wish that names a known character.
+Look closely at the WHOLE photo (backgrounds, shelves, clothes) and name the exact things you see, e.g.
+"דמות של איירון מן שעומדת בין הדינוזאורים", "הכיתוב והציורים המודפסים על החולצה של הילדה".
+If the error is not about content (a timeout, a server problem), say it was probably a passing problem and to try again.
+
+If the problem is something in the photo that an image editor can swap for something plain while the kids' faces,
+bodies, poses, the build and the room stay the same, set "canClean": true and write "cleanPrompt": an English
+instruction for the image editor, like: "Keep this photo exactly the same: the same people, faces, expressions, poses,
+the build and the room. Only change this: replace the Iron Man figure with a plain grey toy robot; make the girl's
+shirt plain pink with no print, picture or text. No text or logos anywhere."
+
+Answer ONLY with JSON:
+{
+  "reason": "<1-2 short Hebrew sentences: why it failed, naming exactly what is in the photo>",
+  "tips": ["<1-3 short Hebrew things she can do HERSELF, e.g. 'לחתוך את התמונה בלי הדמות', 'לצלם שוב בלי החולצה המודפסת', 'לכתוב את הבקשה בלי שם של דמות'. Do not mention cleaning the photo: a button offers that.>"],
+  "canClean": true,
+  "cleanPrompt": "<English, only when canClean>"
+}`, 700);
+      const canClean = out.canClean === true && !!String(out.cleanPrompt || '').trim();
+      diagnosis = {
+        status: 'ready', at: Date.now(),
+        reason: String(out.reason || '').slice(0, 400),
+        tips: (Array.isArray(out.tips) ? out.tips : []).slice(0, 3).map(t => String(t).slice(0, 160)),
+        canClean, cleanPrompt: canClean ? String(out.cleanPrompt).trim().slice(0, 1200) : '',
+      };
+    } catch (err) {
+      console.error(`[studio] ${id} diagnose failed:`, err.message);
+      diagnosis = { status: 'ready', at: Date.now(), reason: 'לא הצלחתי לבדוק למה זה נכשל.', tips: ['לנסות שוב', 'לנסות תמונה אחרת'], canClean: false, cleanPrompt: '' };
+    }
+    await ref.update({ diagnosis });
+    console.log(`[studio] ${id} diagnosis canClean=${diagnosis.canClean}: ${diagnosis.reason}`);
+  } finally {
+    diagnosing.delete(id);
+  }
+}
+
+// Swaps what the diagnosis found (a character, a logo, a printed shirt) for plain things and gives back the clean
+// photo as a data URL. Michal sees it first and then makes the video from it (a new creation).
+async function clean(req, id) {
+  const snap = await getOwned(req, id);
+  const d = snap.data();
+  if (!d.diagnosis?.canClean || !d.diagnosis.cleanPrompt) throw new StudioError(400, 'אין מה לנקות בתמונה הזאת');
+  if (!piko.configured()) throw new StudioError(500, piko.friendly('auth'));
+  const image = await sourceOf(id, d);
+  if (!image) throw new StudioError(404, 'התמונה המקורית כבר לא שמורה. בחרי אותה שוב.');
+  const [job] = await piko.createImages({ prompt: d.diagnosis.cleanPrompt, refs: [image], model: 'flare', size: IMAGE_SETUP.size, quality: 'medium', count: 1 });
+  const done = await piko.waitForJob(job.id, { timeoutMs: 3 * 60 * 1000 });
+  if (done.status !== 'done' || !done.url) throw new StudioError(500, 'לא הצלחתי לנקות את התמונה. אפשר לנסות שוב.');
+  const res = await fetch(done.url);
+  if (!res.ok) throw new StudioError(502, piko.friendly('network'));
+  const type = res.headers.get('content-type') || 'image/png';
+  const usd = done.usd || 0;
+  await snap.ref.update({ usd: Math.round(((d.usd || 0) + usd) * 10000) / 10000, cleanedAt: new Date() });
+  console.log(`[studio] ${id} cleaned ${job.id} usd=${usd}`);
+  return { image: `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`, usd, fromThumb: !(await getDb().collection(SOURCES).doc(id).get()).exists };
 }
 
 async function getOwned(req, id) {
@@ -255,7 +382,12 @@ async function getOwned(req, id) {
 
 async function get(req, id) {
   const snap = await getOwned(req, id);
-  return serialize(id, await refresh(id, snap.data()));
+  let d = await refresh(id, snap.data());
+  if (needsDiagnosis(d)) {
+    await diagnose(id).catch(err => console.error(`[studio] ${id} diagnose:`, err.message));
+    d = { ...d, diagnosis: (await snap.ref.get()).data()?.diagnosis || null };
+  }
+  return serialize(id, d);
 }
 
 async function list(req) {
@@ -283,6 +415,7 @@ async function file(req, id, jobId) {
 async function remove(req, id) {
   const snap = await getOwned(req, id);
   await snap.ref.delete();
+  await getDb().collection(SOURCES).doc(id).delete().catch(() => {});
 }
 
 async function transcribe({ audio, mime, mode }) {
@@ -314,4 +447,4 @@ async function options() {
   return data;
 }
 
-module.exports = { StudioError, understand, composePrompt, create, get, list, file, remove, transcribe, balance, options, IMAGE_SETUP, VIDEO_SETUP };
+module.exports = { StudioError, understand, composePrompt, create, get, list, file, remove, clean, transcribe, balance, options, IMAGE_SETUP, VIDEO_SETUP };

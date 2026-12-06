@@ -215,3 +215,17 @@ html.nb .st-adv { font-size: 13px; color: var(--ink-soft, var(--ink)); }
 html.nb .st-adv summary { cursor: pointer; opacity: .7; }
 html.nb .st-adv p { margin: 6px 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--pen-soft);
   font-family: ui-monospace, Consolas, monospace; line-height: 1.45; text-align: left; user-select: text; word-break: break-word; }
+
+/* why a video failed + clean the photo */
+html.nb .st-diag { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin: 0; }
+html.nb p.st-diag.is-busy { flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--m-yellow); font-size: 15px; }
+html.nb .st-diag.is-busy svg { color: var(--pen); animation: st-spin 1.6s linear infinite; flex: none; }
+html.nb .st-diag-why { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 15.5px; line-height: 1.5; }
+html.nb .st-diag-why svg { flex: none; margin-top: 3px; color: var(--pen); }
+html.nb .st-diag-tips { margin: 4px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+html.nb .st-diag-go { min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; }
+html.nb .st-diag-clean { display: flex; flex-direction: column; gap: 10px; }
+html.nb .st-diag-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html.nb .st-diag-pair figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+html.nb .st-diag-pair img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 12px; background: var(--paper-2); }
+html.nb .st-diag-pair figcaption { font-size: 13.5px; color: var(--muted); font-weight: 600; }

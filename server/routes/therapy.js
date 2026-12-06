@@ -1330,6 +1330,10 @@ router.get('/studio/creations/:id/file/:jobId', requireSuperAdmin, studioHandler
   Readable.fromWeb(up.body).pipe(res);
 }));
 
+router.post('/studio/creations/:id/clean', requireSuperAdmin, studioHandler(async (req, res) => {
+  res.json(await studio.clean(req, req.params.id));
+}));
+
 router.delete('/studio/creations/:id', requireSuperAdmin, studioHandler(async (req, res) => {
   await studio.remove(req, req.params.id);
   res.status(204).send();
