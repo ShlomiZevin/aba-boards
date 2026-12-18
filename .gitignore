@@ -37,3 +37,5 @@ service-account.json
 # Dev setup (contains credentials)
 tasks/pending/dev-setup/
 tasks/pending/dev-setup.zip
+
+__pycache__/
