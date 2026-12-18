@@ -303,7 +303,7 @@ export interface AdFields {
   suits: string; suitsHighlight: string; contactLabel: string; contactName: string; phone: string;
 }
 export interface Ad {
-  id: string; request: string; layout: AdLayout; palette: AdPalette; fields: AdFields; note: string;
+  id: string; request: string; layout: AdLayout; palette: AdPalette; colors?: { accent: string; band?: string; bg?: string } | null; fields: AdFields; note: string;
   image: { status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null };
   usd: number; createdAt: string | null; updatedAt: string | null;
 }

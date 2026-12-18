@@ -10,7 +10,7 @@ html.nb .ad-preview { display: flex; justify-content: center; }
   --k: 1; container-type: inline-size; box-sizing: border-box; position: relative; overflow: hidden; direction: rtl;
   width: 100%; background: var(--bg); color: var(--ink);
   font-family: 'Heebo', 'Arial Hebrew', sans-serif;
-  display: flex; flex-direction: column; gap: calc(2cqw * var(--k)); padding: calc(4cqw * var(--k)) calc(4.6cqw * var(--k)) calc(3.4cqw * var(--k));
+  display: flex; flex-direction: column; gap: calc(2cqw * var(--k)); padding: calc(4cqw * var(--k)) calc(4.6cqw * var(--k)) calc(5.2cqw * var(--k));
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .ad-sheet.pal-sky { --bg: #F2F7FB; --ink: #1E3654; --ink-2: #33475E; --accent: #2F8FCB; --soft: #DCEDF8; --band: #3D6E9C; --line: #BFDDF0; --tape: #FFF1B8; }
@@ -43,7 +43,7 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 .ad-pic-wait.is-busy { animation: cs-pulse 1.4s ease-in-out infinite; }
 .ad-sticker {
   position: absolute; left: calc(2.5cqw * var(--k)); bottom: calc(3cqw * var(--k)); max-width: 80%; padding: calc(1.4cqw * var(--k)) calc(2.6cqw * var(--k)); background: var(--tape); color: var(--ink);
-  font: 700 calc(3.5cqw * var(--k))/1.15 'Playpen Sans Hebrew', 'Heebo', sans-serif; text-align: center; transform: rotate(-6deg);
+  font: 700 calc(3.5cqw * var(--k))/1.15 'Playpen Sans Hebrew', 'Heebo', sans-serif; text-align: center; text-wrap: balance; transform: rotate(-6deg);
   border-radius: .8cqw; box-shadow: 0 .6cqw 1.6cqw rgba(60, 40, 20, .18);
 }
 
@@ -110,8 +110,9 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 .ad-sq-scope { display: flex; flex-direction: column; gap: calc(1.2cqw * var(--k)); align-items: center; font: 700 calc(3.6cqw * var(--k))/1.25 'Heebo', sans-serif; text-align: center; }
 .ad-square .ad-contact { margin: 0; }
 
-/* print: the ad alone, A4 wide */
-.ad-print-root .ad-sheet { width: 210mm; }
+/* print: the same picture "שמירה כתמונה" makes, fitted inside the page (never cut) */
 @media print {
-  .ad-print-root .ad-poster { height: 297mm; aspect-ratio: auto; }
+  .ad-print-root { display: flex !important; justify-content: center; }
+  .ad-print-img { display: block; max-width: 100%; max-height: 100vh; width: auto; height: auto; object-fit: contain; }
+  .ad-print-poster { width: 100%; }
 }

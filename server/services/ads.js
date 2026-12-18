@@ -22,10 +22,23 @@ const IMAGES = 'adImages';
 const LAYOUTS = ['poster', 'story', 'square'];
 const PALETTES = ['rose', 'sky', 'mint', 'sun'];
 const IMAGE_SETUP = { model: 'flare', size: 'portrait', quality: 'medium' };
-const PICTURE_STYLE = 'Soft warm painterly children\'s-book illustration, gentle light, pastel colours, a cosy bright playroom '
-  + 'with a soft rainbow on the wall, shelves with toys and a plant, shallow depth of field. The children smile naturally and '
-  + 'look happy and loved. Portrait framing, the children in the centre with some room above their heads. '
-  + 'Absolutely no text, letters, numbers, logos or signs anywhere in the picture.';
+// The look (art style + place) is hers to change in words; the rules after it always hold.
+const DEFAULT_LOOK = 'Soft warm painterly children\'s-book illustration, gentle light, pastel colours, a cosy bright playroom '
+  + 'with a soft rainbow on the wall, shelves with toys and a plant, shallow depth of field';
+const PICTURE_RULES = 'The children smile naturally and look happy and loved. Portrait framing, the children in the centre '
+  + 'with some room above their heads. Absolutely no text, letters, numbers, logos or signs anywhere in the picture.';
+// Emoji every phone and computer draws (newer ones show as an empty box on some screens).
+const ICONS = ['📅','🗓️','🕒','⏰','🌱','🌳','👥','🤝','🏠','🧩','📖','📚','✏️','📝','✋','💪','🎨','🎵','🎲','⚽','🧸','🍎',
+  '🍽️','🛁','👕','🦷','🗣️','💬','❤️','💗','⭐','🌟','✨','🎯','🧠','😊','🙌','👍','🌈','🎈','🏫','🚌','🎓','⚖️','🔁','💼','📍','☀️','🌙'];
+const ICON_FIX = { '🪥': '🛁', '🧑‍🏫': '🎓', '👩‍🏫': '🎓', '🫶': '❤️', '🪀': '🎲', '🧘': '😊', '🧘‍♀️': '😊' };
+const icon = (v) => { const t = clean(v, 8); const f = ICON_FIX[t] || t; return ICONS.includes(f) ? f : '⭐'; };
+const HEX = /^#[0-9a-fA-F]{6}$/;
+function normaliseColors(c) {
+  if (!c || typeof c !== 'object') return null;
+  const out = {};
+  for (const k of ['accent', 'band', 'bg']) if (HEX.test(String(c[k] || ''))) out[k] = String(c[k]).toUpperCase();
+  return out.accent ? out : null;
+}
 
 class AdsError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -70,14 +83,20 @@ Rules:
 - "kicker" is the big hand-written word ("דרושה" / "דרוש/ה" / "דרושות"), "role" the job ("תרפיסטית", "מטפלת", "סייעת").
 - "place": with the word ב ("בנווה גן, פתח תקווה"). "sticker": the child in a few loving words ("לילדה מתוקה בת 4").
 - "scope": 1-3 items (icon = one emoji, title = short, text = optional one line). "works": 3-5 items (emoji + 1-3 words).
+  Icons ONLY from this list: ${ICONS.join(' ')}
 - "suitsHighlight": 1-3 words that appear exactly inside "suits".
 - "contactName" / "phone": what she gave; else the contact from her previous ad (given below); else "".
 - "imagePrompt": English, ONE sentence describing only the children to paint, true to the ad: how many, age, girl/boy,
   e.g. "A sweet smiling 4-year-old girl with light brown hair in pigtails, hugging a soft toy". Never a real person.
+- "look": English, the picture's art style and place. By default exactly: "${DEFAULT_LOOK}". Change it only when she
+  asks (realistic photo, watercolour, a garden, a park...).
 - "palette": rose (pinks and purple, like the example) | sky (blues) | mint (greens) | sun (warm orange). rose by default.
+- "colors": null, unless she asks for colours none of the palettes give (gold, black, her logo's colours, "יותר כהה"):
+  then {"accent":"#hex" (titles, highlights), "band":"#hex" (the strong band, dark enough for white text), "bg":"#hex"
+  (the page, very light)}. Picking a palette sets "colors" back to null.
 - "note": one short Hebrew sentence to Michal (feminine) about what you did, e.g. what was missing and left out.`;
 
-const SHAPE = `Answer ONLY with JSON: {"fields":{...same keys as the example...},"imagePrompt":"...","palette":"rose","note":"..."}`;
+const SHAPE = `Answer ONLY with JSON: {"fields":{...same keys as the example...},"imagePrompt":"...","look":"...","palette":"rose","colors":null,"note":"..."}`;
 
 const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -89,9 +108,9 @@ function normaliseFields(f, prev = {}) {
     kicker: pick('kicker', 20) || 'דרושה', role: pick('role', 30), sub: pick('sub', 40), place: pick('place', 50),
     tagline: pick('tagline', 70), sticker: pick('sticker', 40), intro: pick('intro', 320), homeLine: pick('homeLine', 160),
     band: pick('band', 130), scopeTitle: pick('scopeTitle', 30) || 'היקף המשרה',
-    scope: list(f.scope ?? prev.scope, 3, s => (s && s.title ? { icon: clean(s.icon, 8) || '•', title: clean(s.title, 40), text: clean(s.text, 90) } : null)),
+    scope: list(f.scope ?? prev.scope, 3, s => (s && s.title ? { icon: icon(s.icon), title: clean(s.title, 40), text: clean(s.text, 90) } : null)),
     worksTitle: pick('worksTitle', 30) || 'העבודה כוללת', worksLead: pick('worksLead', 60),
-    works: list(f.works ?? prev.works, 6, w => (w && w.label ? { icon: clean(w.icon, 8) || '•', label: clean(w.label, 30) } : null)),
+    works: list(f.works ?? prev.works, 6, w => (w && w.label ? { icon: icon(w.icon), label: clean(w.label, 30) } : null)),
     suits: pick('suits', 170), suitsHighlight: pick('suitsHighlight', 30),
     contactLabel: pick('contactLabel', 30) || 'לפרטים נוספים:', contactName: pick('contactName', 30), phone: pick('phone', 20),
   };
@@ -103,7 +122,7 @@ const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOStri
 
 function serialize(id, d) {
   return {
-    id, request: d.request || '', layout: d.layout, palette: d.palette, fields: d.fields, note: d.note || '',
+    id, request: d.request || '', layout: d.layout, palette: d.palette, colors: d.colors || null, fields: d.fields, note: d.note || '',
     image: { status: d.image?.status || 'wait', imageId: d.image?.imageId || null },
     usd: d.usd || 0, createdAt: toIso(d.createdAt), updatedAt: toIso(d.updatedAt),
   };
@@ -117,7 +136,7 @@ async function advance(id, d) {
   let next = null;
   try {
     if (img.status === 'wait') {
-      const [job] = await piko.createImages({ prompt: `${d.imagePrompt}. ${PICTURE_STYLE}`, ...IMAGE_SETUP, count: 1 });
+      const [job] = await piko.createImages({ prompt: `${d.imagePrompt}. ${d.look || DEFAULT_LOOK}. ${PICTURE_RULES}`, ...IMAGE_SETUP, count: 1 });
       next = { status: 'working', jobId: job.id, imageId: img.imageId || null };
     } else if (img.status === 'working' && img.jobId) {
       const job = await piko.getJob(img.jobId);
@@ -169,6 +188,7 @@ async function create(req, { request }) {
   const doc = {
     adminId: req.adminId, request: text, layout: 'poster',
     palette: PALETTES.includes(out.palette) ? out.palette : 'rose',
+    colors: normaliseColors(out.colors), look: clean(out.look, 400) || DEFAULT_LOOK,
     fields: normaliseFields(out.fields), imagePrompt: clean(out.imagePrompt, 400) || 'A sweet smiling young child',
     note: clean(out.note, 300), image: { status: 'wait' }, usd: 0, createdAt: now, updatedAt: now,
   };
@@ -185,21 +205,26 @@ async function revise(req, id, { instruction }) {
   const out = await ask(`${RULES}
 
 The ad as it is now:
-${JSON.stringify({ fields: d.fields, imagePrompt: d.imagePrompt, palette: d.palette })}
+${JSON.stringify({ fields: d.fields, imagePrompt: d.imagePrompt, look: d.look || DEFAULT_LOOK, palette: d.palette, colors: d.colors || null })}
 
 She asks for this change:
 """${text}"""
 
 Return the WHOLE ad after the change. Keep everything she did not ask to change exactly as it is, word for word.
-Set "newPicture": true only if she asked for another / different picture or the children in the ad changed.
-Answer ONLY with JSON: {"fields":{...},"imagePrompt":"...","palette":"rose","newPicture":false,"note":"..."}`);
+Colours: a palette name when one fits, else "colors". The picture: change "imagePrompt" (the children) and / or "look"
+(style, place) to what she asked, and set "newPicture": true whenever the picture should change - another picture,
+different children, another style or place, "יותר ריאליסטי", "בגינה". Text or colour changes alone keep the picture.
+"note": one short Hebrew sentence (feminine) on what you changed.
+Answer ONLY with JSON: {"fields":{...},"imagePrompt":"...","look":"...","palette":"rose","colors":null,"newPicture":false,"note":"..."}`);
   const patch = {
     fields: normaliseFields(out.fields, d.fields),
     palette: PALETTES.includes(out.palette) ? out.palette : d.palette,
+    colors: out.colors === undefined ? (d.colors || null) : normaliseColors(out.colors),
     note: clean(out.note, 300), updatedAt: new Date(),
   };
   if (out.newPicture === true) {
     patch.imagePrompt = clean(out.imagePrompt, 400) || d.imagePrompt;
+    patch.look = clean(out.look, 400) || d.look || DEFAULT_LOOK;
     patch.image = { status: 'wait', imageId: d.image?.imageId || null };
   }
   const next = { ...d, ...patch };
@@ -212,7 +237,7 @@ async function update(req, id, body) {
   const d = await getOwned(req, id);
   const patch = { updatedAt: new Date() };
   if (LAYOUTS.includes(body.layout)) patch.layout = body.layout;
-  if (PALETTES.includes(body.palette)) patch.palette = body.palette;
+  if (PALETTES.includes(body.palette)) { patch.palette = body.palette; patch.colors = null; }
   if (body.fields && typeof body.fields === 'object') patch.fields = normaliseFields({ ...d.fields, ...body.fields }, d.fields);
   if (body.newPicture) patch.image = { status: 'wait', imageId: d.image?.imageId || null };
   const next = { ...d, ...patch };

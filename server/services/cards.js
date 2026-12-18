@@ -34,7 +34,7 @@ const IMAGE_SETUP = { model: 'flare', size: 'square', quality: 'low' };
 const STYLES = {
   toy: 'glossy 3D toy render, like a smooth plastic children\'s toy, soft studio light, bright saturated colours',
   flat: 'simple flat vector illustration, bold clean shapes, soft thick outlines, cheerful children\'s picture-book style',
-  photo: 'realistic product photograph, natural soft light, true-to-life',
+  photo: 'realistic photograph, natural soft light, true-to-life',
   line: 'black and white line drawing, thick clean outlines, no shading, no colour fill, for colouring in',
 };
 
@@ -78,11 +78,17 @@ Rules:
 - At most ${MAX_PAGES} pages and ${MAX_CARDS} cards.
 - "kind": "cards" normally. When she asks for למה-כי cards (why-because, cause and effect, סיבה ותוצאה, "כי ולמה"):
   "kind": "whyBecause". Then every card is one situation in two halves: "label" is the question about the result,
-  starting with למה and ending with ? ("למה הילד בוכה?"), "subject" the picture of the result (a young child crying);
-  "because" = {"label": the answer starting with כי ("כי הוא נפל ונחבל בברך"), "subject": the picture of the cause
-  (a young child who has just fallen on the playground, holding his knee)}. The two pictures show the SAME child (same
-  hair, same clothes, described the same way in both subjects). Everyday situations a young child understands: feelings,
-  the body, safety, weather, home, play, school. perPage for whyBecause is 1, 2, 4 or 6 (4 by default); highlight "".
+  starting with למה and ending with ? ("למה הילד בוכה?"), "subject" the picture of the result; "because" = {"label":
+  the answer starting with כי ("כי הוא נפל ונחבל בברך"), "subject": the picture of the cause}.
+  Each subject is a FULL SCENE, never a child alone on an empty background: where it happens (a playground, a kitchen,
+  a classroom, a street in the rain), the people and the objects that tell the story, and what is happening, so the
+  child can read the cause from the picture alone. E.g. result: "a 5-year-old boy with short brown hair in a blue
+  t-shirt sits on the playground ground crying, holding his scraped knee, his mother kneeling to comfort him, the slide
+  behind them"; cause: "the same boy in the blue t-shirt tripping over a ball while running on the playground, about to
+  fall, the slide and a sandbox behind him". The two pictures show the SAME child (same hair, same clothes, described
+  the same way in both). Keep hurt and conflict gentle (a child holding a knee, never blood or a wound; a toy pulled away, never hitting). Everyday situations a young child understands: feelings, the body, safety, weather, home,
+  play, school. "style" for whyBecause is "photo" (realistic) unless she asks for drawings. perPage 1, 2, 4 or 6
+  (4 by default); highlight "".
 - "note": one short Hebrew sentence to her about what you made and any choice you made for her (feminine, warm, plain).`;
 
 const PLAN_SHAPE = `Answer ONLY with JSON:
@@ -95,8 +101,9 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 // Claude's plan -> a stored set. Cards keep their id (and picture) when the same subject survives a revision.
 function normalise(plan, prev) {
-  const style = STYLES[plan.style] ? plan.style : (prev?.style || 'toy');
   const kind = plan.kind === 'whyBecause' ? 'whyBecause' : 'cards';
+  let style = STYLES[plan.style] ? plan.style : (prev?.style || 'toy');
+  if (kind === 'whyBecause' && style === 'toy') style = 'photo'; // a situation is never a plastic toy: realistic by default
   const sizes = kind === 'whyBecause' ? PAIR_PER_PAGE : PER_PAGE;
   const perPage = sizes.includes(Number(plan.perPage)) ? Number(plan.perPage) : (kind === 'whyBecause' ? 4 : 10);
   const old = new Map();
@@ -119,11 +126,11 @@ function normalise(plan, prev) {
       const max = kind === 'whyBecause' ? 70 : 40;
       const label = clean(c.label, max);
       const highlight = kind === 'whyBecause' ? '' : (label.includes(clean(c.highlight, 20)) ? clean(c.highlight, 20) : '');
-      const main = slot(label, highlight, clean(c.subject, 200));
+      const main = slot(label, highlight, clean(c.subject, kind === 'whyBecause' ? 420 : 200));
       const id = main.id || uuidv4().slice(0, 8);
       delete main.b;
       if (kind !== 'whyBecause') return { ...main, id };
-      const b = slot(clean(c.because.label, 70), '', clean(c.because.subject, 200));
+      const b = slot(clean(c.because.label, 70), '', clean(c.because.subject, 420));
       delete b.id; delete b.b;
       return { ...main, id, b };
     }),
@@ -155,8 +162,12 @@ function serialize(id, d) {
 }
 
 const libKey = (adminId, style, subject) => crypto.createHash('sha1').update(`${adminId}|${style}|${subject.toLowerCase()}`).digest('hex');
-const promptFor = (style, subject) =>
-  `${subject}. ${STYLES[style]}. One single subject, centred, filling about 70% of the frame with a wide even white margin around it, pure white background, no text, no letters, no numbers, no border or frame.`;
+const promptFor = (style, subject, scene) => scene
+  // a למה-כי half: the whole situation, to the edges, so the cause can be read from the picture
+  ? `${subject}. ${STYLES[style]}. A complete everyday scene that fills the whole frame, with its real setting, the people and the objects that tell what is happening, clear and easy to read for a young child, natural expressions, gentle and safe for young children (no blood, no wounds, nothing scary or violent), the child is a generic child (not a real person), no text, no letters, no numbers, no border or frame.`
+  : `${subject}. ${STYLES[style]}. One single subject, centred, filling about 70% of the frame with a wide even white margin around it, pure white background, no text, no letters, no numbers, no border or frame.`;
+// a scene and a single object with the same words are different pictures
+const subjectKey = (d, c) => (d.kind === 'whyBecause' ? `scene:${c.subject}` : c.subject);
 
 // Every picture of a set: a card, or both halves of a למה-כי card.
 const slotsOf = (d) => d.pages.flatMap(p => p.cards).flatMap(c => (c.b ? [c, c.b] : [c]));
@@ -188,9 +199,9 @@ async function doAdvance(id, d) {
       const buf = Buffer.from(await res.arrayBuffer());
       const type = res.headers.get('content-type') || 'image/jpeg';
       const imageId = uuidv4();
-      const key = `${d.style}|${c.subject.toLowerCase()}`;
+      const key = `${d.style}|${subjectKey(d, c).toLowerCase()}`;
       await db.collection(IMAGES).doc(imageId).set({ adminId: d.adminId, key, data: `data:${type};base64,${buf.toString('base64')}`, usd: job.usd || 0, createdAt: new Date() });
-      await db.collection(LIBRARY).doc(libKey(d.adminId, d.style, c.subject)).set({ imageId, updatedAt: new Date() });
+      await db.collection(LIBRARY).doc(libKey(d.adminId, d.style, subjectKey(d, c))).set({ imageId, updatedAt: new Date() });
       Object.assign(c, { status: 'done', imageId, jobId: null, force: false });
       usd += job.usd || 0;
       changed = true;
@@ -202,7 +213,7 @@ async function doAdvance(id, d) {
   // waiting cards: library first (free and instant), then new pictures up to the in-flight limit
   const waiting = cards.filter(c => c.status === 'wait');
   if (waiting.length) {
-    const lib = await Promise.all(waiting.map(c => c.force ? null : db.collection(LIBRARY).doc(libKey(d.adminId, d.style, c.subject)).get()));
+    const lib = await Promise.all(waiting.map(c => c.force ? null : db.collection(LIBRARY).doc(libKey(d.adminId, d.style, subjectKey(d, c))).get()));
     waiting.forEach((c, i) => {
       const imageId = lib[i]?.exists ? lib[i].data().imageId : null;
       if (imageId) { Object.assign(c, { status: 'done', imageId }); changed = true; }
@@ -211,7 +222,7 @@ async function doAdvance(id, d) {
     const toStart = cards.filter(c => c.status === 'wait').slice(0, Math.max(0, free));
     await Promise.all(toStart.map(async (c) => {
       try {
-        const [job] = await piko.createImages({ prompt: promptFor(d.style, c.subject), ...IMAGE_SETUP, count: 1 });
+        const [job] = await piko.createImages({ prompt: promptFor(d.style, c.subject, d.kind === 'whyBecause'), ...IMAGE_SETUP, count: 1 });
         Object.assign(c, { status: 'working', jobId: job.id });
         changed = true;
       } catch (err) {
@@ -351,8 +362,8 @@ async function updateCard(req, id, cardId, body) {
       if (hint) {
         const out = await ask(`A printable picture card for young children, label "${c.label}", picture now: "${c.subject}".
 The therapist wants the picture changed: """${hint}"""
-Answer ONLY with JSON: {"subject":"new English description of exactly one picture, concrete and simple"}`, 300);
-        if (out.subject) c.subject = clean(out.subject, 200);
+Answer ONLY with JSON: {"subject":"${card.b ? 'new English description of the full scene (setting, people, objects, what happens), the same child as before' : 'new English description of exactly one picture, concrete and simple'}"}`, 300);
+        if (out.subject) c.subject = clean(out.subject, card.b ? 420 : 200);
       }
       Object.assign(c, { status: 'wait', jobId: null, imageId: null, force: true });
     }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -190,15 +190,21 @@ function AdView({ id }: { id: string }) {
   }
 
   // The full-size copy (1080px wide) becomes a PNG: shared straight to WhatsApp on a phone, downloaded elsewhere.
+  async function makeBlob(pixelRatio = 1) {
+    if (!ad || !exportRef.current) throw new Error('no ad');
+    await document.fonts.ready;
+    const [w, h] = SIZE[ad.layout];
+    const node = exportRef.current.firstElementChild as HTMLElement;
+    const blob = await toBlob(node, { width: w, height: h, pixelRatio, cacheBust: false, backgroundColor: '#ffffff', fontEmbedCSS: await adFontCss() });
+    if (!blob) throw new Error('no image');
+    return blob;
+  }
+
   async function saveImage() {
     if (!ad || !exportRef.current) return;
     setBusy('image'); setError(''); setSaved('');
     try {
-      await document.fonts.ready;
-      const [w, h] = SIZE[ad.layout];
-      const node = exportRef.current.firstElementChild as HTMLElement;
-      const blob = await toBlob(node, { width: w, height: h, pixelRatio: 1, cacheBust: false, backgroundColor: '#ffffff', fontEmbedCSS: await adFontCss() });
-      if (!blob) throw new Error('no image');
+      const blob = await makeBlob();
       const name = `${[ad.fields.kicker, ad.fields.role, ad.fields.place].filter(Boolean).join(' ')}.png`.replace(/[\\/:*?"<>|]/g, '');
       const file = new File([blob], name, { type: 'image/png' });
       const nav2 = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
@@ -218,12 +224,23 @@ function AdView({ id }: { id: string }) {
     setBusy('');
   }
 
+  // Prints the same picture "שמירה כתמונה" makes (fitted to the page), so the print never cuts the bottom off.
+  const [printUrl, setPrintUrl] = useState('');
   async function print() {
-    setBusy('print');
-    await document.fonts.ready;
-    await new Promise(r => setTimeout(r, 200));
-    setBusy('');
-    window.print();
+    setBusy('print'); setError('');
+    try {
+      const url = URL.createObjectURL(await makeBlob(2));
+      setPrintUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
+      const img = new Image();
+      img.src = url;
+      await img.decode().catch(() => {});
+      await new Promise(r => setTimeout(r, 150));
+      setBusy('');
+      window.print();
+    } catch {
+      setBusy('');
+      setError('לא הצלחתי להכין להדפסה. נסי שוב.');
+    }
   }
 
   if (isLoading) return <div className="empty-state"><p>טוען…</p></div>;
@@ -261,13 +278,21 @@ function AdView({ id }: { id: string }) {
         <div className="cs-row">
           <span className="st-label">צבעים</span>
           <div className="cs-chips" role="radiogroup" aria-label="צבעים">
-            {PALETTES.map(p => (
-              <button key={p.id} type="button" role="radio" aria-checked={ad.palette === p.id}
-                className={`cs-chip ad-pal ${ad.palette === p.id ? 'is-on' : ''}`} disabled={!!busy}
-                onClick={() => ad.palette !== p.id && apply('palette', () => adsApi.update(id, { palette: p.id }))}>
-                <i style={{ background: p.dot }} /> {p.label}
-              </button>
-            ))}
+            {PALETTES.map(p => {
+              const on = !ad.colors && ad.palette === p.id;
+              return (
+                <button key={p.id} type="button" role="radio" aria-checked={on}
+                  className={`cs-chip ad-pal ${on ? 'is-on' : ''}`} disabled={!!busy}
+                  onClick={() => !on && apply('palette', () => adsApi.update(id, { palette: p.id }))}>
+                  <i style={{ background: p.dot }} /> {p.label}
+                </button>
+              );
+            })}
+            {ad.colors && (
+              <span className="cs-chip ad-pal is-on" role="radio" aria-checked="true">
+                <i style={{ background: ad.colors.accent }} /> הצבעים שביקשת
+              </span>
+            )}
           </div>
         </div>
         <div className="cs-row">
@@ -325,14 +350,14 @@ function AdView({ id }: { id: string }) {
 
       {/* full size, off screen: the source of the saved picture */}
       {createPortal(<div className="ad-export" ref={exportRef} aria-hidden="true"><AdSheet ad={ad} picture={picture} exportSize={SIZE[ad.layout]} /></div>, document.body)}
-      {createPortal(<div className="cs-print-root ad-print-root"><AdSheet ad={ad} picture={picture} print /></div>, document.body)}
+      {createPortal(<div className="cs-print-root ad-print-root">{printUrl && <img src={printUrl} alt="" className={`ad-print-img ad-print-${ad.layout}`} />}</div>, document.body)}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- the ad itself (screen, export and print share it)
-function AdSheet({ ad, picture, drawing, onEdit, exportSize, print }: {
-  ad: Ad; picture: string | null; drawing?: boolean; onEdit?: (k: EditKey) => void; exportSize?: [number, number]; print?: boolean;
+function AdSheet({ ad, picture, drawing, onEdit, exportSize }: {
+  ad: Ad; picture: string | null; drawing?: boolean; onEdit?: (k: EditKey) => void; exportSize?: [number, number];
 }) {
   const f = ad.fields;
   // a tappable piece of text on screen; plain text in the export / print
@@ -407,9 +432,15 @@ function AdSheet({ ad, picture, drawing, onEdit, exportSize, print }: {
     return () => ro.disconnect();
   }, [ad, picture]);
 
-  const style = exportSize ? { width: exportSize[0], height: exportSize[1] } : undefined;
+  // her own colours (when no palette fits what she asked) override the palette's
+  const c = ad.colors;
+  const colorVars: Record<string, string> = c?.accent ? {
+    '--accent': c.accent, '--band': c.band || c.accent, '--bg': c.bg || '#FFFCF7',
+    '--soft': `color-mix(in srgb, ${c.accent} 13%, white)`, '--line': `color-mix(in srgb, ${c.accent} 32%, white)`,
+  } : {};
+  const style = { ...colorVars, ...(exportSize ? { width: exportSize[0], height: exportSize[1] } : {}) } as CSSProperties;
   return (
-    <div ref={ref} className={`ad-sheet ad-${ad.layout} pal-${ad.palette} ${print ? 'is-print' : exportSize ? 'is-export' : 'is-screen'}`} style={style}>
+    <div ref={ref} className={`ad-sheet ad-${ad.layout} pal-${ad.palette} ${exportSize ? 'is-export' : 'is-screen'}`} style={style}>
       {ad.layout === 'square' ? (
         <>
           <div className="ad-sq-text">
