@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { cardsApi, type CardItem, type CardPage, type CardSet, type CardStyle } from '../../api/client';
+import { cardsApi, type CardHalf, type CardItem, type CardPage, type CardSet, type CardStyle } from '../../api/client';
 import Icon from '../Icon';
 import { Recorder } from './Studio';
 import StudioSwitch from './StudioSwitch';
@@ -20,6 +20,7 @@ const STYLES: { id: CardStyle; label: string; hint: string }[] = [
   { id: 'line', label: 'לצביעה', hint: 'קווים בשחור לבן' },
 ];
 const PER_PAGE = [1, 2, 4, 6, 8, 9, 10, 12];
+const PAIR_PER_PAGE = [1, 2, 4, 6];
 const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [1, 2], 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 10: [2, 5], 12: [3, 4] };
 const EXAMPLES = [
   'כרטיסי צבעים: אדום, כחול, צהוב, ירוק, ורוד. 10 חפצים לכל צבע',
@@ -27,6 +28,7 @@ const EXAMPLES = [
   'רצף מקלחת ב־6 שלבים, עם מספרים',
   'פעלים: אוכל, שותה, ישן, רץ, קופץ, צובע, רוחץ ידיים, מתלבש',
   'חיות בחווה, 12 כרטיסים בלי מילים',
+  'למה-כי: 8 כרטיסיות על רגשות ומה גורם להם',
 ];
 
 // ---- pictures: fetched once with the auth header, kept as object URLs for the whole visit
@@ -61,8 +63,10 @@ function textColor(hex: string) {
   return `rgb(${Math.round(r * k)}, ${Math.round(g * k)}, ${Math.round(b * k * 0.8)})`;
 }
 
-const isFinal = (c: CardItem) => c.status === 'done' || c.status === 'failed';
+const isFinal = (c: CardItem | CardHalf) => c.status === 'done' || c.status === 'failed';
 const allCards = (s?: CardSet | null) => (s?.pages || []).flatMap(p => p.cards);
+// every picture: a card, or both halves of a למה-כי card
+const allSlots = (s?: CardSet | null): (CardItem | CardHalf)[] => allCards(s).flatMap(c => (c.b ? [c, c.b] : [c]));
 
 export default function CardsStudio() {
   const { user } = useAuth();
@@ -135,7 +139,7 @@ function Home() {
                   <Cover imageId={s.cover} />
                   <span className="cs-set-body">
                     <b>{s.title}</b>
-                    <small>{s.cards} כרטיסים · {s.pages} {s.pages === 1 ? 'דף' : 'דפים'}{s.done < s.cards ? ` · מציירת ${s.done}/${s.cards}` : ''}</small>
+                    <small>{s.kind === 'whyBecause' ? 'למה-כי · ' : ''}{s.cards} כרטיסים · {s.pages} {s.pages === 1 ? 'דף' : 'דפים'}{s.done < s.cards ? ` · מציירת ${s.done}/${s.cards}` : ''}</small>
                   </span>
                 </Link>
               </li>
@@ -159,7 +163,7 @@ function SetView({ id }: { id: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['card-set', id],
     queryFn: () => cardsApi.get(id),
-    refetchInterval: q => (allCards(q.state.data?.data).every(isFinal) ? false : 3000),
+    refetchInterval: q => (allSlots(q.state.data?.data).every(isFinal) ? false : 3000),
   });
   const set = data?.data || null;
   const [change, setChange] = useState('');
@@ -169,9 +173,11 @@ function SetView({ id }: { id: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const cards = allCards(set);
-  const done = cards.filter(c => c.status === 'done').length;
-  const failed = cards.filter(c => c.status === 'failed').length;
-  const drawing = cards.length - done - failed;
+  const slots = allSlots(set);
+  const done = slots.filter(c => c.status === 'done').length;
+  const failed = slots.filter(c => c.status === 'failed').length;
+  const drawing = slots.length - done - failed;
+  const pair = set?.kind === 'whyBecause';
 
   async function apply(label: string, call: () => Promise<{ success: boolean; data?: CardSet; error?: string }>) {
     setBusy(label); setError('');
@@ -186,7 +192,7 @@ function SetView({ id }: { id: string }) {
   async function print() {
     setBusy('print');
     // every picture loaded before the print dialog opens
-    await Promise.all(cards.filter(c => c.imageId).map(c => imageUrl(c.imageId!).catch(() => null)));
+    await Promise.all(slots.filter(c => c.imageId).map(c => imageUrl(c.imageId!).catch(() => null)));
     await new Promise(r => setTimeout(r, 300));
     setBusy('');
     window.print();
@@ -211,7 +217,7 @@ function SetView({ id }: { id: string }) {
           <Icon name="download" size={20} /> {busy === 'print' ? 'מכינה…' : 'הדפסה / PDF'}
         </button>
         <span className="cs-status" role="status">
-          {drawing > 0 ? <><span className="cs-dot" /> מציירת {done} מתוך {cards.length}…</> : failed ? `${failed} תמונות לא יצאו. לחצי עליהן לנסות שוב.` : `${cards.length} כרטיסים · ${set.pages.length} ${set.pages.length === 1 ? 'דף' : 'דפים'} · מוכן`}
+          {drawing > 0 ? <><span className="cs-dot" /> מציירת {done} מתוך {slots.length}…</> : failed ? `${failed} תמונות לא יצאו. לחצי עליהן לנסות שוב.` : `${cards.length} כרטיסים · ${set.pages.length} ${set.pages.length === 1 ? 'דף' : 'דפים'} · מוכן`}
         </span>
       </div>
 
@@ -229,7 +235,7 @@ function SetView({ id }: { id: string }) {
         <div className="cs-row">
           <span className="st-label">בכל דף</span>
           <div className="cs-chips" role="radiogroup" aria-label="כרטיסים בכל דף">
-            {PER_PAGE.map(n => (
+            {(pair ? PAIR_PER_PAGE : PER_PAGE).map(n => (
               <button key={n} type="button" role="radio" aria-checked={set.perPage === n}
                 className={`cs-chip num ${set.perPage === n ? 'is-on' : ''}`} disabled={!!busy}
                 onClick={() => set.perPage !== n && apply('layout', () => cardsApi.update(id, { perPage: n }))}>{n}</button>
@@ -238,8 +244,14 @@ function SetView({ id }: { id: string }) {
         </div>
         <label className="cs-row cs-switch">
           <input type="checkbox" checked={set.labels} disabled={!!busy} onChange={e => apply('labels', () => cardsApi.update(id, { labels: e.target.checked }))} />
-          <span>מילים מתחת לתמונה</span>
+          <span>{pair ? 'מילים בכל חצי' : 'מילים מתחת לתמונה'}</span>
         </label>
+        {pair && (
+          <label className="cs-row cs-switch">
+            <input type="checkbox" checked={set.cutLine} disabled={!!busy} onChange={e => apply('cut', () => cardsApi.update(id, { cutLine: e.target.checked }))} />
+            <span>קו גזירה באמצע (למשחק התאמה)</span>
+          </label>
+        )}
         <div className="cs-change">
           <textarea className="cs-text" rows={2} value={change} disabled={!!busy} onChange={e => setChange(e.target.value)}
             placeholder="לשנות משהו? למשל: תוסיפי סגול, במקום בקבוק כוס, כרטיסים גדולים יותר" />
@@ -290,7 +302,7 @@ function PageSheets({ page, set, onCard, print }: { page: CardPage; set: CardSet
   return (
     <>
       {chunks.map((chunk, i) => (
-        <div key={i} className={`cs-sheet n${set.perPage} ${print ? '' : 'is-screen'}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: cols, ['--rows' as string]: rows }}>
+        <div key={i} className={`cs-sheet n${set.perPage} ${set.kind === 'whyBecause' ? 'is-pair' : ''} ${set.cutLine ? 'has-cut' : ''} ${print ? '' : 'is-screen'}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: cols, ['--rows' as string]: rows }}>
           {page.title && <div className="cs-sheet-title"><i />{page.title}</div>}
           <div className="cs-grid">
             {chunk.map(c => <Card key={c.id} card={c} labels={set.labels} onClick={onCard ? () => onCard(c.id) : undefined} />)}
@@ -307,9 +319,43 @@ function Label({ card }: { card: CardItem }) {
   return <>{card.label.slice(0, i)}<span className="cs-hl">{card.highlight}</span>{card.label.slice(i + card.highlight.length)}</>;
 }
 
+// a picture of one card or one half
+function Pic({ slot, alt }: { slot: CardItem | CardHalf; alt: string }) {
+  const url = useImage(slot.status === 'done' ? slot.imageId : null);
+  return (
+    <span className="cs-pic">
+      {url ? <img src={url} alt={alt} />
+        : slot.status === 'failed' ? <span className="cs-pic-msg">לא יצא · לחצי לנסות שוב</span>
+        : <span className="cs-pic-wait" aria-label="מציירת" />}
+    </span>
+  );
+}
+
+// "למה" / "כי" in the accent colour, the rest plain
+function PairLabel({ text }: { text: string }) {
+  const m = /^(למה|כי)(\s)/.exec(text);
+  if (!m) return <>{text}</>;
+  return <><span className="cs-hl">{m[1]}</span>{text.slice(m[1].length)}</>;
+}
+
 function Card({ card, labels, onClick }: { card: CardItem; labels: boolean; onClick?: () => void }) {
-  const url = useImage(card.status === 'done' ? card.imageId : null);
+  const url = useImage(!card.b && card.status === 'done' ? card.imageId : null);
   const Tag = onClick ? 'button' : 'div';
+  if (card.b) {
+    return (
+      <Tag type={onClick ? 'button' : undefined} className={`cs-card cs-pair ${labels ? '' : 'no-label'}`} onClick={onClick}>
+        <span className="cs-half">
+          <Pic slot={card} alt={card.label} />
+          {labels && <span className="cs-label"><PairLabel text={card.label} /></span>}
+        </span>
+        <span className="cs-cut" aria-hidden="true" />
+        <span className="cs-half">
+          <Pic slot={card.b} alt={card.b.label} />
+          {labels && <span className="cs-label"><PairLabel text={card.b.label} /></span>}
+        </span>
+      </Tag>
+    );
+  }
   return (
     <Tag type={onClick ? 'button' : undefined} className={`cs-card ${labels ? '' : 'no-label'}`} onClick={onClick}>
       <span className="cs-pic">
@@ -323,6 +369,14 @@ function Card({ card, labels, onClick }: { card: CardItem; labels: boolean; onCl
 }
 
 function CardSheet({ card, page, set, busy, onClose, onSave }: {
+  card: CardItem; page: CardPage; set: CardSet; busy: boolean; onClose: () => void;
+  onSave: (patch: { half?: 'b'; label?: string; highlight?: string; redo?: boolean; hint?: string; remove?: boolean }) => void;
+}) {
+  if (card.b) return <PairSheet card={card} page={page} set={set} busy={busy} onClose={onClose} onSave={onSave} />;
+  return <OneSheet card={card} page={page} set={set} busy={busy} onClose={onClose} onSave={onSave} />;
+}
+
+function OneSheet({ card, page, set, busy, onClose, onSave }: {
   card: CardItem; page: CardPage; set: CardSet; busy: boolean; onClose: () => void;
   onSave: (patch: { label?: string; highlight?: string; redo?: boolean; hint?: string; remove?: boolean }) => void;
 }) {
@@ -360,6 +414,59 @@ function CardSheet({ card, page, set, busy, onClose, onSave }: {
           <span className="st-label">תמונה אחרת</span>
           <input value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="אפשר להגיד איך, למשל: כוס במקום בקבוק" />
           <button type="button" className="nb-btn-ghost" disabled={busy} onClick={() => onSave({ redo: true, hint: hint.trim() })}>
+            <Icon name="refresh" size={18} /> לצייר מחדש
+          </button>
+        </div>
+
+        <button type="button" className="cs-remove" disabled={busy} onClick={() => onSave({ remove: true })}><Icon name="trash" size={16} /> להוריד את הכרטיס מהסט</button>
+      </div>
+    </div>
+  );
+}
+
+// a למה-כי card: the words of each half, and each half's picture again
+function PairSheet({ card, page, set, busy, onClose, onSave }: {
+  card: CardItem; page: CardPage; set: CardSet; busy: boolean; onClose: () => void;
+  onSave: (patch: { half?: 'b'; label?: string; redo?: boolean; hint?: string; remove?: boolean }) => void;
+}) {
+  const b = card.b!;
+  const [why, setWhy] = useState(card.label);
+  const [because, setBecause] = useState(b.label);
+  const [hint, setHint] = useState('');
+  const [half, setHalf] = useState<'a' | 'b'>('a');
+  const preview: CardItem = { ...card, label: why.trim() || card.label, b: { ...b, label: because.trim() || b.label } };
+  const save = async () => {
+    if (why.trim() && why.trim() !== card.label) await onSave({ label: why.trim() });
+    if (because.trim() && because.trim() !== b.label) onSave({ half: 'b', label: because.trim() });
+  };
+  const dirty = why.trim() !== card.label || because.trim() !== b.label;
+
+  return (
+    <div className="cs-modal" role="dialog" aria-modal="true" aria-label="עריכת כרטיס למה-כי" onClick={onClose}>
+      <div className="cs-modal-box nb-card" onClick={e => e.stopPropagation()}>
+        <button type="button" className="cs-x" onClick={onClose} aria-label="סגירה"><Icon name="close" size={20} /></button>
+        <div className={`cs-sheet n1 is-pair cs-one ${set.cutLine ? 'has-cut' : ''}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: 1, ['--rows' as string]: 1 }}>
+          <div className="cs-grid"><Card card={preview} labels={set.labels} /></div>
+        </div>
+
+        <label className="cs-field">
+          <span className="st-label">למה (התוצאה)</span>
+          <input value={why} onChange={e => setWhy(e.target.value)} maxLength={70} />
+        </label>
+        <label className="cs-field">
+          <span className="st-label">כי (הסיבה)</span>
+          <input value={because} onChange={e => setBecause(e.target.value)} maxLength={70} />
+        </label>
+        {dirty && <button type="button" className="nb-btn block" disabled={busy} onClick={save}>שמירה</button>}
+
+        <div className="cs-redo">
+          <span className="st-label">תמונה אחרת</span>
+          <div className="cs-chips">
+            <button type="button" className={`cs-chip ${half === 'a' ? 'is-on' : ''}`} onClick={() => setHalf('a')}>של הלמה</button>
+            <button type="button" className={`cs-chip ${half === 'b' ? 'is-on' : ''}`} onClick={() => setHalf('b')}>של הכי</button>
+          </div>
+          <input value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="אפשר להגיד איך, למשל: הילד יושב על הרצפה" />
+          <button type="button" className="nb-btn-ghost" disabled={busy} onClick={() => onSave({ ...(half === 'b' ? { half: 'b' as const } : {}), redo: true, hint: hint.trim() })}>
             <Icon name="refresh" size={18} /> לצייר מחדש
           </button>
         </div>

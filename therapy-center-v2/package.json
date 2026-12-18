@@ -19,6 +19,7 @@
     "@tiptap/react": "^3.19.0",
     "@tiptap/starter-kit": "^3.19.0",
     "date-fns": "^4.1.0",
+    "html-to-image": "^1.11.11",
     "react": "^19.2.0",
     "react-big-calendar": "^1.19.4",
     "react-dnd": "^16.0.1",

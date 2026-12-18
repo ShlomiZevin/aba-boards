@@ -4,7 +4,9 @@
 // the app lays the pages out on A4 for printing and laminating.
 //
 // Firestore:
-//   cardSets/{id}   = { adminId, request, title, note, style, perPage, labels, pages[], usd, createdAt, updatedAt }
+//   cardSets/{id}   = { adminId, request, kind, title, note, style, perPage, labels, cutLine, pages[], usd, createdAt, updatedAt }
+//     kind: 'cards' (one picture a card) | 'whyBecause' (למה-כי: a card in two halves, the result "למה...?" on top
+//     and the cause "כי..." below, each half its own picture; card.b holds the כי half, same fields as a card)
 //     pages[] = { id, title, accent, cards[] }
 //     cards[] = { id, label, highlight, subject, status: wait|working|done|failed, jobId, imageId, force }
 //   cardImages/{id} = { adminId, key, data (jpeg data URL, ~50KB), usd, createdAt }   - one picture
@@ -26,6 +28,7 @@ const MAX_INFLIGHT = 8;
 const MAX_PAGES = 12;
 const MAX_CARDS = 120;
 const PER_PAGE = [1, 2, 4, 6, 8, 9, 10, 12];
+const PAIR_PER_PAGE = [1, 2, 4, 6];
 const IMAGE_SETUP = { model: 'flare', size: 'square', quality: 'low' };
 
 const STYLES = {
@@ -73,11 +76,19 @@ Rules:
   line (outline for colouring, "לצביעה").
 - "labels": true unless she asks for pictures only.
 - At most ${MAX_PAGES} pages and ${MAX_CARDS} cards.
+- "kind": "cards" normally. When she asks for למה-כי cards (why-because, cause and effect, סיבה ותוצאה, "כי ולמה"):
+  "kind": "whyBecause". Then every card is one situation in two halves: "label" is the question about the result,
+  starting with למה and ending with ? ("למה הילד בוכה?"), "subject" the picture of the result (a young child crying);
+  "because" = {"label": the answer starting with כי ("כי הוא נפל ונחבל בברך"), "subject": the picture of the cause
+  (a young child who has just fallen on the playground, holding his knee)}. The two pictures show the SAME child (same
+  hair, same clothes, described the same way in both subjects). Everyday situations a young child understands: feelings,
+  the body, safety, weather, home, play, school. perPage for whyBecause is 1, 2, 4 or 6 (4 by default); highlight "".
 - "note": one short Hebrew sentence to her about what you made and any choice you made for her (feminine, warm, plain).`;
 
 const PLAN_SHAPE = `Answer ONLY with JSON:
-{"title":"short Hebrew name of the set","note":"...","style":"toy","perPage":10,"labels":true,
- "pages":[{"title":"אדום","accent":"#e53935","cards":[{"label":"כדור אדום","highlight":"אדום","subject":"a red ball"}]}]}`;
+{"kind":"cards","title":"short Hebrew name of the set","note":"...","style":"toy","perPage":10,"labels":true,
+ "pages":[{"title":"אדום","accent":"#e53935","cards":[{"label":"כדור אדום","highlight":"אדום","subject":"a red ball"}]}]}
+For whyBecause a card is {"label":"למה...?","highlight":"","subject":"...","because":{"label":"כי ...","subject":"..."}}.`;
 
 const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -85,30 +96,45 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // Claude's plan -> a stored set. Cards keep their id (and picture) when the same subject survives a revision.
 function normalise(plan, prev) {
   const style = STYLES[plan.style] ? plan.style : (prev?.style || 'toy');
-  const perPage = PER_PAGE.includes(Number(plan.perPage)) ? Number(plan.perPage) : 10;
+  const kind = plan.kind === 'whyBecause' ? 'whyBecause' : 'cards';
+  const sizes = kind === 'whyBecause' ? PAIR_PER_PAGE : PER_PAGE;
+  const perPage = sizes.includes(Number(plan.perPage)) ? Number(plan.perPage) : (kind === 'whyBecause' ? 4 : 10);
   const old = new Map();
-  for (const p of prev?.pages || []) for (const c of p.cards) old.set(c.subject.toLowerCase(), c);
+  for (const p of prev?.pages || []) for (const c of p.cards) {
+    old.set(c.subject.toLowerCase(), c);
+    if (c.b) old.set(c.b.subject.toLowerCase(), c.b);
+  }
+  // one picture slot (a card, or a half of a למה-כי card) keeps its picture when its subject survives
+  const slot = (label, highlight, subject) => {
+    const was = style === prev?.style ? old.get(subject.toLowerCase()) : null;
+    if (was && (was.status === 'done' || was.status === 'working')) return { ...was, label, highlight };
+    return { label, highlight, subject, status: 'wait', jobId: null, imageId: null };
+  };
   let count = 0;
   const pages = (Array.isArray(plan.pages) ? plan.pages : []).slice(0, MAX_PAGES).map(p => ({
     id: uuidv4().slice(0, 8),
     title: clean(p.title, 40),
     accent: HEX.test(p.accent || '') ? p.accent : '#7c5cff',
-    cards: (Array.isArray(p.cards) ? p.cards : []).filter(c => c && c.subject).map(c => {
-      const subject = clean(c.subject, 200);
-      const label = clean(c.label, 40);
-      const highlight = label.includes(clean(c.highlight, 20)) ? clean(c.highlight, 20) : '';
-      const was = style === prev?.style ? old.get(subject.toLowerCase()) : null;
-      if (was && (was.status === 'done' || was.status === 'working')) return { ...was, label, highlight };
-      return { id: uuidv4().slice(0, 8), label, highlight, subject, status: 'wait', jobId: null, imageId: null };
+    cards: (Array.isArray(p.cards) ? p.cards : []).filter(c => c && c.subject && (kind !== 'whyBecause' || c.because?.subject)).map(c => {
+      const max = kind === 'whyBecause' ? 70 : 40;
+      const label = clean(c.label, max);
+      const highlight = kind === 'whyBecause' ? '' : (label.includes(clean(c.highlight, 20)) ? clean(c.highlight, 20) : '');
+      const main = slot(label, highlight, clean(c.subject, 200));
+      const id = main.id || uuidv4().slice(0, 8);
+      delete main.b;
+      if (kind !== 'whyBecause') return { ...main, id };
+      const b = slot(clean(c.because.label, 70), '', clean(c.because.subject, 200));
+      delete b.id; delete b.b;
+      return { ...main, id, b };
     }),
   })).filter(p => p.cards.length);
   for (const p of pages) { p.cards = p.cards.slice(0, Math.max(0, MAX_CARDS - count)); count += p.cards.length; }
   const kept = pages.filter(p => p.cards.length);
   if (!kept.length) throw new CardsError(400, 'לא הצלחתי להבין אילו כרטיסים ליצור. נסי לפרט קצת יותר.');
   return {
-    title: clean(plan.title, 60) || 'כרטיסיות',
+    title: clean(plan.title, 60) || (kind === 'whyBecause' ? 'כרטיסיות למה-כי' : 'כרטיסיות'),
     note: clean(plan.note, 300),
-    style, perPage, labels: plan.labels !== false, pages: kept,
+    kind, style, perPage, labels: plan.labels !== false, pages: kept,
   };
 }
 
@@ -116,11 +142,14 @@ const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOStri
 
 function serialize(id, d) {
   return {
-    id, request: d.request || '', title: d.title, note: d.note || '', style: d.style, perPage: d.perPage,
-    labels: d.labels !== false, usd: d.usd || 0, createdAt: toIso(d.createdAt), updatedAt: toIso(d.updatedAt),
+    id, request: d.request || '', kind: d.kind || 'cards', title: d.title, note: d.note || '', style: d.style, perPage: d.perPage,
+    labels: d.labels !== false, cutLine: d.cutLine !== false, usd: d.usd || 0, createdAt: toIso(d.createdAt), updatedAt: toIso(d.updatedAt),
     pages: d.pages.map(p => ({
       id: p.id, title: p.title, accent: p.accent,
-      cards: p.cards.map(c => ({ id: c.id, label: c.label, highlight: c.highlight, subject: c.subject, status: c.status, imageId: c.imageId || null })),
+      cards: p.cards.map(c => ({
+        id: c.id, label: c.label, highlight: c.highlight, subject: c.subject, status: c.status, imageId: c.imageId || null,
+        ...(c.b ? { b: { label: c.b.label, subject: c.b.subject, status: c.b.status, imageId: c.b.imageId || null } } : {}),
+      })),
     })),
   };
 }
@@ -128,6 +157,9 @@ function serialize(id, d) {
 const libKey = (adminId, style, subject) => crypto.createHash('sha1').update(`${adminId}|${style}|${subject.toLowerCase()}`).digest('hex');
 const promptFor = (style, subject) =>
   `${subject}. ${STYLES[style]}. One single subject, centred, filling about 70% of the frame with a wide even white margin around it, pure white background, no text, no letters, no numbers, no border or frame.`;
+
+// Every picture of a set: a card, or both halves of a למה-כי card.
+const slotsOf = (d) => d.pages.flatMap(p => p.cards).flatMap(c => (c.b ? [c, c.b] : [c]));
 
 // Moves a set forward: finished jobs become stored pictures, waiting cards take a picture from the library or
 // start a job, at most MAX_INFLIGHT at a time. One run per set at a time (polls from two tabs share it).
@@ -141,7 +173,7 @@ function advance(id, d) {
 
 async function doAdvance(id, d) {
   const db = getDb();
-  const cards = d.pages.flatMap(p => p.cards);
+  const cards = slotsOf(d);
   if (cards.every(c => c.status === 'done' || c.status === 'failed')) return d;
   let changed = false;
   let usd = d.usd || 0;
@@ -183,7 +215,7 @@ async function doAdvance(id, d) {
         Object.assign(c, { status: 'working', jobId: job.id });
         changed = true;
       } catch (err) {
-        console.error(`[cards] ${id} start ${c.id}:`, err.message);
+        console.error(`[cards] ${id} start ${c.id || 'half'}:`, err.message);
         if (err.code === 'balance' || err.code === 'auth') { c.status = 'failed'; changed = true; }
       }
     }));
@@ -224,7 +256,8 @@ async function revise(req, id, { instruction }) {
   const d = await getOwned(req, id);
   const current = {
     title: d.title, style: d.style, perPage: d.perPage, labels: d.labels !== false,
-    pages: d.pages.map(p => ({ title: p.title, accent: p.accent, cards: p.cards.map(c => ({ label: c.label, highlight: c.highlight, subject: c.subject })) })),
+    kind: d.kind || 'cards',
+    pages: d.pages.map(p => ({ title: p.title, accent: p.accent, cards: p.cards.map(c => ({ label: c.label, highlight: c.highlight, subject: c.subject, ...(c.b ? { because: { label: c.b.label, subject: c.b.subject } } : {}) })) })),
   };
   const plan = await ask(`${PLAN_RULES}
 
@@ -237,7 +270,7 @@ ${JSON.stringify(current)}
 Now she asks for this change:
 """${text}"""
 
-Return the WHOLE set after the change. Keep everything she did not ask to change exactly as it is (same labels,
+Return the WHOLE set after the change (same "kind" unless she asks otherwise). Keep everything she did not ask to change exactly as it is (same labels,
 same subjects word for word, same order), so the pictures already made are kept.
 
 ${PLAN_SHAPE}`);
@@ -260,10 +293,11 @@ async function list(req) {
     .slice(0, 60)
     .map(({ id, d }) => {
       const cards = d.pages.flatMap(p => p.cards);
+      const slots = slotsOf(d);
       const first = cards.find(c => c.imageId);
       return {
-        id, title: d.title, style: d.style, createdAt: toIso(d.createdAt), usd: d.usd || 0,
-        pages: d.pages.length, cards: cards.length, done: cards.filter(c => c.status === 'done').length,
+        id, kind: d.kind || 'cards', title: d.title, style: d.style, createdAt: toIso(d.createdAt), usd: d.usd || 0,
+        pages: d.pages.length, cards: cards.length, done: Math.floor(slots.filter(c => c.status === 'done').length * cards.length / Math.max(1, slots.length)),
         cover: first?.imageId || null, accent: d.pages[0]?.accent || null,
       };
     });
@@ -274,11 +308,14 @@ async function update(req, id, body) {
   const d = await getOwned(req, id);
   const patch = {};
   if (body.title !== undefined) patch.title = clean(body.title, 60) || d.title;
-  if (body.perPage !== undefined && PER_PAGE.includes(Number(body.perPage))) patch.perPage = Number(body.perPage);
+  const sizes = d.kind === 'whyBecause' ? PAIR_PER_PAGE : PER_PAGE;
+  if (body.perPage !== undefined && sizes.includes(Number(body.perPage))) patch.perPage = Number(body.perPage);
   if (body.labels !== undefined) patch.labels = !!body.labels;
+  if (body.cutLine !== undefined) patch.cutLine = !!body.cutLine;
   if (body.style !== undefined && STYLES[body.style] && body.style !== d.style) {
     patch.style = body.style;
-    patch.pages = d.pages.map(p => ({ ...p, cards: p.cards.map(c => ({ ...c, status: 'wait', jobId: null, imageId: null, force: false })) }));
+    const reset = (c) => ({ ...c, status: 'wait', jobId: null, imageId: null, force: false });
+    patch.pages = d.pages.map(p => ({ ...p, cards: p.cards.map(c => ({ ...reset(c), ...(c.b ? { b: reset(c.b) } : {}) })) }));
   }
   if (Array.isArray(body.pages)) {
     const base = patch.pages || d.pages;
@@ -301,12 +338,13 @@ function findCard(d, cardId) {
 // One card: change its words, delete it, or draw its picture again (optionally "as ..." in her words).
 async function updateCard(req, id, cardId, body) {
   const d = await getOwned(req, id);
-  const c = findCard(d, cardId);
+  const card = findCard(d, cardId);
+  const c = body.half === 'b' && card.b ? card.b : card; // the כי half of a למה-כי card
   if (body.remove) {
     d.pages = d.pages.map(p => ({ ...p, cards: p.cards.filter(x => x.id !== cardId) })).filter(p => p.cards.length);
     if (!d.pages.length) throw new CardsError(400, 'זה הכרטיס האחרון בסט');
   } else {
-    if (body.label !== undefined) c.label = clean(body.label, 40) || c.label;
+    if (body.label !== undefined) c.label = clean(body.label, card.b ? 70 : 40) || c.label;
     if (body.highlight !== undefined) c.highlight = c.label.includes(clean(body.highlight, 20)) ? clean(body.highlight, 20) : '';
     if (body.redo) {
       const hint = clean(body.hint, 300);

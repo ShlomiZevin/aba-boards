@@ -90,6 +90,17 @@ button.cs-card:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35
 .cs-sheet.n1 .cs-card { border-width: 1.2cqw; border-radius: 5cqw; padding: 4cqw; }
 .cs-sheet.n2 .cs-card, .cs-sheet.n4 .cs-card { border-width: 1cqw; border-radius: 4cqw; }
 
+/* למה-כי: one card in two halves (the result above, the cause below; side by side on wide cards) */
+.cs-pair { padding: 1.2cqw; gap: 0; }
+.cs-half { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .6cqw; padding: .6cqw; }
+.cs-cut { flex: none; height: 0; margin: .6cqw 0; border-top: .35cqw solid color-mix(in srgb, var(--accent) 45%, #fff); }
+.cs-sheet.has-cut .cs-cut { border-top-style: dashed; border-top-color: #9a8fa8; }
+.cs-sheet.is-pair.n2 .cs-pair { flex-direction: row; }
+.cs-sheet.is-pair.n2 .cs-cut { height: auto; width: 0; margin: 0 .6cqw; border-top: 0; border-inline-start: .35cqw solid color-mix(in srgb, var(--accent) 45%, #fff); }
+.cs-sheet.is-pair.n2.has-cut .cs-cut { border-inline-start-style: dashed; border-inline-start-color: #9a8fa8; }
+.cs-sheet.is-pair.n1 { --fs: 6cqw; } .cs-sheet.is-pair.n2 { --fs: 4.2cqw; } .cs-sheet.is-pair.n4 { --fs: 3.7cqw; } .cs-sheet.is-pair.n6 { --fs: 3cqw; }
+.cs-pair .cs-label { line-height: 1.2; }
+
 /* card editor */
 html.nb .cs-modal { position: fixed; inset: 0; z-index: 60; background: rgba(42,33,64,.45); display: flex; align-items: flex-end; justify-content: center; }
 html.nb .cs-modal-box {
@@ -120,6 +131,7 @@ html.nb .cs-remove { align-self: center; border: 0; background: none; color: var
 }
 
 /* סטודיו קסם switch: magic from a photo | cards */
-html.nb .sw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 16px; background: var(--paper-2); border: 1.5px solid var(--line); }
+html.nb .sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 5px; border-radius: 16px; background: var(--paper-2); border: 1.5px solid var(--line); }
 html.nb .sw a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border-radius: 12px; text-decoration: none; color: var(--ink-2); font-weight: 600; font-size: 15.5px; }
 html.nb .sw a.is-on { background: var(--card); color: var(--pen); box-shadow: var(--shadow-paper); }
+html.nb .cs-one.is-pair { --fs: 6.4cqw; aspect-ratio: 1 / 1.45; }

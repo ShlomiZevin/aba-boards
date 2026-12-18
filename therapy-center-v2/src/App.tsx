@@ -10,6 +10,7 @@ import Kids from './v2/pages/Kids';
 import McpConnect from './v2/pages/McpConnect';
 import Studio from './v2/pages/Studio';
 import CardsStudio from './v2/pages/CardsStudio';
+import AdsStudio from './v2/pages/AdsStudio';
 import { DocPage, GeneralDocs } from './v2/pages/Docs';
 import KidDetail from './pages/KidDetail';
 import GamePage from './pages/GamePage';
@@ -280,6 +281,8 @@ function App() {
             <Route path="/studio" element={<AdminLayout><Studio /></AdminLayout>} />
             <Route path="/studio/cards" element={<AdminLayout><CardsStudio /></AdminLayout>} />
             <Route path="/studio/cards/:setId" element={<AdminLayout><CardsStudio /></AdminLayout>} />
+            <Route path="/studio/ads" element={<AdminLayout><AdsStudio /></AdminLayout>} />
+            <Route path="/studio/ads/:adId" element={<AdminLayout><AdsStudio /></AdminLayout>} />
 
             {/* Public board builder — PIN-protected, no admin auth */}
             <Route path="/build/:kidId" element={<BoardBuilder isPublic />} />

@@ -575,6 +575,24 @@ Changes are asked in words too ("add purple", "a cup instead of the bottle"); un
   screen preview and the printed page; printing renders the sheets through a portal and hides the app.
 - Styles: toy (default, glossy like her colour cards) · flat · photo · line (for colouring). Cards per page:
   1, 2, 4, 6, 8, 9, 10, 12 — a short last page keeps the same card size.
+- **למה-כי cards** (`kind: 'whyBecause'`): Claude picks it when she asks for why-because / cause and effect. A card is
+  two halves, the result ("למה הילד בוכה?") and the cause in `card.b` ("כי הוא נפל"), each its own picture of the
+  same child; 1/2/4/6 per page; an optional dashed cut line (`cutLine`) for a matching game. Every picture slot
+  (card or half) goes through the same `advance()` (`slotsOf`).
+
+## מודעות דרושים (help-wanted ads) — inside סטודיו קסם, Michal only
+
+Image models write Hebrew beautifully but glitch on a poster full of text, so the work is split: Claude turns her
+free words into the ad's fields (headline, place, sticker, intro, scope / work boxes, who it suits, contact),
+Piko paints ONLY the picture (illustrated children, no text, flare portrait medium ~$0.035), and the app lays the
+text over a fixed design with real fonts (Secular One, Heebo, Playpen Sans Hebrew). Every word is tappable to fix.
+- Server: `services/ads.js`, `routes/ads.js` at `/api/therapy/ads` (super admin). Firestore `studioAds/{id}`,
+  pictures in `adImages/{id}`. Never invents facts (salary, hours); the contact defaults to her previous ad's.
+- UI: `v2/pages/AdsStudio.tsx` + `ads.css`, `/studio/ads[/:adId]`. Shapes: poster (A4), story (9:16), square;
+  palettes rose / sky / mint / sun. Sized in container units with an auto-fit (`--k` shrinks the type until it fits).
+- "שמירה כתמונה": html-to-image renders an off-screen 1080px copy. It can't read Google Fonts cross-origin, so
+  `adFontCss()` fetches the Hebrew + Latin faces and passes them as `fontEmbedCSS`. On phones it opens the share sheet.
+- No real child's photo in an ad: the children are always painted.
 
 ## סטודיו קסם — when a video fails (analysis + clean the photo)
 

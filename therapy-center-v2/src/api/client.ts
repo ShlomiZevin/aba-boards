@@ -263,27 +263,62 @@ export const studioApi = {
 
 // כרטיסיות - printable picture cards (Michal). Planned by Claude, drawn by Piko, on the server.
 export type CardStyle = 'toy' | 'flat' | 'photo' | 'line';
-export interface CardItem { id: string; label: string; highlight: string; subject: string; status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null }
+export interface CardHalf { label: string; subject: string; status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null }
+// a למה-כי card has b: the כי half (the cause); the card itself is the למה half (the result)
+export interface CardItem { id: string; label: string; highlight: string; subject: string; status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null; b?: CardHalf }
+export type CardKind = 'cards' | 'whyBecause';
 export interface CardPage { id: string; title: string; accent: string; cards: CardItem[] }
 export interface CardSet {
-  id: string; request: string; title: string; note: string; style: CardStyle; perPage: number; labels: boolean;
+  id: string; request: string; kind: CardKind; title: string; note: string; style: CardStyle; perPage: number; labels: boolean; cutLine: boolean;
   usd: number; createdAt: string | null; updatedAt: string | null; pages: CardPage[];
 }
-export interface CardSetSummary { id: string; title: string; style: CardStyle; createdAt: string | null; usd: number; pages: number; cards: number; done: number; cover: string | null; accent: string | null }
+export interface CardSetSummary { id: string; kind?: CardKind; title: string; style: CardStyle; createdAt: string | null; usd: number; pages: number; cards: number; done: number; cover: string | null; accent: string | null }
 
 export const cardsApi = {
   list: () => fetchApi<CardSetSummary[]>('/cards/sets'),
   get: (id: string) => fetchApi<CardSet>(`/cards/sets/${id}`),
   create: (request: string) => fetchApi<CardSet>('/cards/sets', { method: 'POST', body: JSON.stringify({ request }) }),
   revise: (id: string, instruction: string) => fetchApi<CardSet>(`/cards/sets/${id}/revise`, { method: 'POST', body: JSON.stringify({ instruction }) }),
-  update: (id: string, patch: Partial<Pick<CardSet, 'title' | 'perPage' | 'labels' | 'style'>> & { pages?: { id: string; title?: string; accent?: string }[] }) =>
+  update: (id: string, patch: Partial<Pick<CardSet, 'title' | 'perPage' | 'labels' | 'style' | 'cutLine'>> & { pages?: { id: string; title?: string; accent?: string }[] }) =>
     fetchApi<CardSet>(`/cards/sets/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  updateCard: (id: string, cardId: string, patch: { label?: string; highlight?: string; redo?: boolean; hint?: string; remove?: boolean }) =>
+  updateCard: (id: string, cardId: string, patch: { half?: 'b'; label?: string; highlight?: string; redo?: boolean; hint?: string; remove?: boolean }) =>
     fetchApi<CardSet>(`/cards/sets/${id}/cards/${cardId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string) => fetchApi<{ ok: boolean }>(`/cards/sets/${id}`, { method: 'DELETE' }),
   // picture bytes need the auth header, so they come as a blob (an <img src> can't send it)
   image: async (imageId: string): Promise<Blob> => {
     const r = await fetch(`${API_BASE}/cards/images/${imageId}`, { headers: getAuthHeaders() });
+    if (!r.ok) throw new Error('image ' + r.status);
+    return r.blob();
+  },
+};
+
+// מודעות דרושים (Michal only): Claude writes the fields, Piko paints the children, the app sets the type.
+export type AdLayout = 'poster' | 'story' | 'square';
+export type AdPalette = 'rose' | 'sky' | 'mint' | 'sun';
+export interface AdFields {
+  kicker: string; role: string; sub: string; place: string; tagline: string; sticker: string;
+  intro: string; homeLine: string; band: string;
+  scopeTitle: string; scope: { icon: string; title: string; text: string }[];
+  worksTitle: string; worksLead: string; works: { icon: string; label: string }[];
+  suits: string; suitsHighlight: string; contactLabel: string; contactName: string; phone: string;
+}
+export interface Ad {
+  id: string; request: string; layout: AdLayout; palette: AdPalette; fields: AdFields; note: string;
+  image: { status: 'wait' | 'working' | 'done' | 'failed'; imageId: string | null };
+  usd: number; createdAt: string | null; updatedAt: string | null;
+}
+export interface AdSummary { id: string; title: string; place: string; sticker: string; palette: AdPalette; cover: string | null; createdAt: string | null }
+export const adsApi = {
+  list: () => fetchApi<AdSummary[]>('/ads'),
+  get: (id: string) => fetchApi<Ad>(`/ads/${id}`),
+  create: (request: string) => fetchApi<Ad>('/ads', { method: 'POST', body: JSON.stringify({ request }) }),
+  revise: (id: string, instruction: string) => fetchApi<Ad>(`/ads/${id}/revise`, { method: 'POST', body: JSON.stringify({ instruction }) }),
+  update: (id: string, patch: { layout?: AdLayout; palette?: AdPalette; fields?: Partial<AdFields>; newPicture?: boolean }) =>
+    fetchApi<Ad>(`/ads/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  duplicate: (id: string) => fetchApi<Ad>(`/ads/${id}/duplicate`, { method: 'POST' }),
+  remove: (id: string) => fetchApi<{ ok: boolean }>(`/ads/${id}`, { method: 'DELETE' }),
+  image: async (imageId: string): Promise<Blob> => {
+    const r = await fetch(`${API_BASE}/ads/images/${imageId}`, { headers: getAuthHeaders() });
     if (!r.ok) throw new Error('image ' + r.status);
     return r.blob();
   },

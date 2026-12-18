@@ -304,7 +304,7 @@ html.nb .kp-type-toggle > * { flex: 1; }
   html.nb .kp-progress-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
   html.nb .kp-block-chart { grid-column: 1 / -1; }
   html.nb .kp-scols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-  html.nb .kp-scol { min-width: 0; max-height: 560px; overflow-y: auto; }
+  html.nb .kp-scol { min-width: 0; max-height: 560px; overflow-y: auto; overflow-x: hidden; padding-inline: 6px; } /* tilted stickers must not add a sideways scrollbar */
   html.nb .kp-srow { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "date main status acts"; }
   html.nb .kp-dcrow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "main status acts"; }
   html.nb .kp-srow-link { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main chev"; }

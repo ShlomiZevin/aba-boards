@@ -1255,10 +1255,8 @@ export default function KidDetail() {
                   return (
                     <div
                       className="calendar-event"
-                      style={isReadOnly ? { cursor: 'default' } : undefined}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isReadOnly) return;
                         setDaySessionsList(daySessions);
                         setSelectedDate(event.start as Date);
                         setShowDaySessions(true);
@@ -1281,10 +1279,9 @@ export default function KidDetail() {
                 return (
                   <div
                     className={`calendar-event${!own && !isMeeting ? ' calendar-event-other' : ''}`}
-                    style={isReadOnly ? { cursor: 'default' } : undefined}
+                    style={!hasForm && !canFill ? { cursor: 'default' } : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isReadOnly) return;
                       if (hasForm) {
                         navigate(isMeeting ? links.meetingFormView(session.formId!) : links.formView(session.formId!));
                       } else if (canFill) {
