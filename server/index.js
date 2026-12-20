@@ -101,6 +101,24 @@ app.use('/api/therapy/ads', authenticate, requireActiveSubscription, adsRoutes);
 app.use('/api/therapy', authenticate, requireActiveSubscription, therapyRoutes);
 
 // Health check
+// Studio fonts with one file per weight. Google gives modern browsers one variable file for every weight, and
+// Safari ignores the weights inside a saved picture (html-to-image), so bold text came out thin on iPhone.
+// An older browser's User-Agent gets static files; the font files themselves stay on fonts.gstatic.com.
+const STUDIO_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=Secular+One&family=Playpen+Sans+Hebrew:wght@400;500;600;700;800&display=swap';
+let studioFontsCss = null;
+app.get('/api/studio-fonts.css', async (_req, res) => {
+  try {
+    if (!studioFontsCss) {
+      const r = await fetch(STUDIO_FONTS_URL, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.113 Safari/537.36' } });
+      if (!r.ok) throw new Error(`google ${r.status}`);
+      studioFontsCss = await r.text();
+    }
+    res.set('Content-Type', 'text/css; charset=utf-8').set('Cache-Control', 'public, max-age=86400').set('Access-Control-Allow-Origin', '*').send(studioFontsCss);
+  } catch (e) {
+    res.status(502).send('/* fonts unavailable */');
+  }
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });

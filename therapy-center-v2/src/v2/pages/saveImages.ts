@@ -2,15 +2,21 @@
 // on a phone the share sheet (iPhone: "Save N Images" to Photos, or Print), elsewhere a download.
 
 // html-to-image can't read Google Fonts' CSS (cross-origin), so the faces are fetched and inlined once per font set.
+const STUDIO_FONTS = import.meta.env.DEV ? '/api/studio-fonts.css'
+  : 'https://avatar-server-1018338671074.me-west1.run.app/api/studio-fonts.css';
 const fontCache = new Map<string, Promise<string>>();
 export function fontEmbedCss(families: string[]): Promise<string> {
   const key = families.join('|');
   const hit = fontCache.get(key);
   if (hit) return hit;
   const job = (async () => {
-    const link = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find(l => l.href.includes('fonts.googleapis.com'));
-    if (!link) return '';
-    const css = await (await fetch(link.href)).text();
+    // our server's copy has one file per weight (Safari drops the weights of Google's variable file in a picture)
+    let css = await fetch(STUDIO_FONTS).then(r => (r.ok ? r.text() : ''), () => '');
+    if (!/@font-face/.test(css)) {
+      const link = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find(l => l.href.includes('fonts.googleapis.com'));
+      if (!link) return '';
+      css = await (await fetch(link.href)).text();
+    }
     const faces = css.match(/@font-face\s*{[^}]*}/g) || [];
     const wanted = faces.filter(f => families.some(n => f.includes(`'${n}'`)) && /unicode-range:[^;]*(U\+0590|U\+0000-00FF)/i.test(f));
     const out = await Promise.all(wanted.map(async f => {
