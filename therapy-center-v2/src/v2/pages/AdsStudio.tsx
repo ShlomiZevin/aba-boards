@@ -8,6 +8,7 @@ import { adsApi, type Ad, type AdFields, type AdLayout, type AdPalette } from '.
 import Icon from '../Icon';
 import { Recorder } from './Studio';
 import StudioSwitch from './StudioSwitch';
+import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles } from './saveImages';
 import './studio.css';
 import './cards.css';
 import './ads.css';
@@ -50,30 +51,9 @@ function useImage(imageId: string | null) {
   return url;
 }
 
-// html-to-image can't read Google Fonts' stylesheet (cross-origin), so the saved picture would fall back to a
-// plain font. Fetch the faces the ad uses (Hebrew + Latin parts only) once and hand them over as embedded CSS.
+// the faces the ad uses, embedded so the saved picture keeps its fonts
 const AD_FONTS = ['Heebo', 'Secular One', 'Playpen Sans Hebrew'];
-let fontCss: Promise<string> | null = null;
-function adFontCss() {
-  if (fontCss) return fontCss;
-  fontCss = (async () => {
-    const link = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find(l => l.href.includes('fonts.googleapis.com'));
-    if (!link) return '';
-    const css = await (await fetch(link.href)).text();
-    const faces = css.match(/@font-face\s*{[^}]*}/g) || [];
-    const wanted = faces.filter(f => AD_FONTS.some(n => f.includes(`'${n}'`)) && /unicode-range:[^;]*(U\+0590|U\+0000-00FF)/i.test(f));
-    const out = await Promise.all(wanted.map(async f => {
-      const url = /url\((https:[^)]+)\)/.exec(f)?.[1];
-      if (!url) return '';
-      const buf = await (await fetch(url)).blob();
-      const data = await new Promise<string>(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(buf); });
-      return f.replace(url, data);
-    }));
-    return out.join('\n');
-  })();
-  fontCss.catch(() => { fontCss = null; });
-  return fontCss;
-}
+const adFontCss = () => fontEmbedCss(AD_FONTS);
 
 export default function AdsStudio() {
   const { user } = useAuth();
@@ -200,24 +180,17 @@ function AdView({ id }: { id: string }) {
     return blob;
   }
 
+  const [ready, setReady] = useState<File[] | null>(null); // made, waiting for one more tap (iPhone)
   async function saveImage() {
     if (!ad || !exportRef.current) return;
-    setBusy('image'); setError(''); setSaved('');
+    setBusy('image'); setError(''); setSaved(''); setReady(null);
     try {
       const blob = await makeBlob();
-      const name = `${[ad.fields.kicker, ad.fields.role, ad.fields.place].filter(Boolean).join(' ')}.png`.replace(/[\\/:*?"<>|]/g, '');
-      const file = new File([blob], name, { type: 'image/png' });
-      const nav2 = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-      if (nav2.canShare?.({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-        await navigator.share({ files: [file] }).catch(() => {});
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        setSaved('התמונה נשמרה בהורדות.');
-      }
+      const name = safeName(`${[ad.fields.kicker, ad.fields.role, ad.fields.place].filter(Boolean).join(' ')}`) + '.png';
+      const files = [new File([blob], name, { type: 'image/png' })];
+      const how = await deliverImages(files);
+      if (how === 'needTap') setReady(files);
+      if (how === 'downloaded') setSaved('התמונה נשמרה בהורדות.');
     } catch {
       setError('לא הצלחתי לשמור כתמונה. נסי שוב.');
     }
@@ -227,6 +200,7 @@ function AdView({ id }: { id: string }) {
   // Prints the same picture "שמירה כתמונה" makes (fitted to the page), so the print never cuts the bottom off.
   const [printUrl, setPrintUrl] = useState('');
   async function print() {
+    if (isHomeScreenApp()) return saveImage(); // the iPhone app has no print dialog: the share sheet has "Print"
     setBusy('print'); setError('');
     try {
       const url = URL.createObjectURL(await makeBlob(2));
@@ -259,6 +233,11 @@ function AdView({ id }: { id: string }) {
           <Icon name="share" size={20} /> {busy === 'image' ? 'מכינה תמונה…' : 'שמירה כתמונה'}
         </button>
         <button type="button" className="nb-btn-ghost" onClick={print} disabled={!!busy}><Icon name="download" size={18} /> הדפסה / PDF</button>
+        {ready && (
+          <button type="button" className="nb-btn cs-ready" onClick={() => shareFiles(ready).then(() => setReady(null))}>
+            <Icon name="share" size={20} /> התמונה מוכנה · לחצי לשמירה
+          </button>
+        )}
         <span className="cs-status" role="status">
           {drawing ? <><span className="cs-dot" /> מציירת את התמונה…</> : ad.image.status === 'failed' ? 'התמונה לא יצאה. אפשר לנסות שוב למטה.' : saved || 'לחצי על כל מילה במודעה כדי לתקן אותה.'}
         </span>

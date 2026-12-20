@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toBlob } from 'html-to-image';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +8,7 @@ import { cardsApi, type CardHalf, type CardItem, type CardPage, type CardSet, ty
 import Icon from '../Icon';
 import { Recorder } from './Studio';
 import StudioSwitch from './StudioSwitch';
+import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles } from './saveImages';
 import './studio.css';
 import './cards.css';
 
@@ -189,7 +191,39 @@ function SetView({ id }: { id: string }) {
     return true;
   }
 
+  // Every A4 sheet as a picture (1240x1754, A4 at 150dpi): iPhone's share sheet saves them to Photos or prints them.
+  const exportRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState<File[] | null>(null);
+  const [saved, setSaved] = useState('');
+  async function saveImages() {
+    const root = exportRef.current;
+    if (!set || !root) return;
+    setBusy('images'); setError(''); setSaved(''); setReady(null);
+    try {
+      // wait until every finished picture is on the off-screen sheets
+      const want = slots.filter(c => c.status === 'done' && c.imageId).length;
+      for (let t = 0; t < 60 && root.querySelectorAll('img').length < want; t++) await new Promise(r => setTimeout(r, 250));
+      await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+      await document.fonts.ready;
+      const fontCss = await fontEmbedCss(['Heebo', 'Secular One']);
+      const sheets = [...root.querySelectorAll<HTMLElement>('.cs-sheet')];
+      const files: File[] = [];
+      for (let i = 0; i < sheets.length; i++) {
+        const blob = await toBlob(sheets[i], { width: 1240, height: 1754, pixelRatio: 1, cacheBust: false, backgroundColor: '#ffffff', fontEmbedCSS: fontCss });
+        if (!blob) throw new Error('no image');
+        files.push(new File([blob], `${safeName(set.title)}${sheets.length > 1 ? ` ${i + 1}` : ''}.png`, { type: 'image/png' }));
+      }
+      const how = await deliverImages(files);
+      if (how === 'needTap') setReady(files);
+      if (how === 'downloaded') setSaved(files.length > 1 ? `${files.length} תמונות נשמרו בהורדות.` : 'התמונה נשמרה בהורדות.');
+    } catch {
+      setError('לא הצלחתי לשמור לתמונות. נסי שוב.');
+    }
+    setBusy('');
+  }
+
   async function print() {
+    if (isHomeScreenApp()) return saveImages(); // the iPhone app has no print dialog: the share sheet has "Print"
     setBusy('print');
     // every picture loaded before the print dialog opens
     await Promise.all(slots.filter(c => c.imageId).map(c => imageUrl(c.imageId!).catch(() => null)));
@@ -213,11 +247,19 @@ function SetView({ id }: { id: string }) {
       </div>
 
       <div className="cs-actions">
-        <button type="button" className="nb-btn cs-print" onClick={print} disabled={busy === 'print'}>
-          <Icon name="download" size={20} /> {busy === 'print' ? 'מכינה…' : 'הדפסה / PDF'}
+        <button type="button" className="nb-btn cs-print" onClick={saveImages} disabled={busy === 'images' || busy === 'print'}>
+          <Icon name="share" size={20} /> {busy === 'images' ? 'מכינה תמונות…' : 'שמירה לתמונות'}
         </button>
+        <button type="button" className="nb-btn-ghost" onClick={print} disabled={busy === 'images' || busy === 'print'}>
+          <Icon name="download" size={18} /> {busy === 'print' ? 'מכינה…' : 'הדפסה / PDF'}
+        </button>
+        {ready && (
+          <button type="button" className="nb-btn cs-ready" onClick={() => shareFiles(ready).then(() => setReady(null))}>
+            <Icon name="share" size={20} /> {ready.length > 1 ? `${ready.length} התמונות מוכנות` : 'התמונה מוכנה'} · לחצי לשמירה
+          </button>
+        )}
         <span className="cs-status" role="status">
-          {drawing > 0 ? <><span className="cs-dot" /> מציירת {done} מתוך {slots.length}…</> : failed ? `${failed} תמונות לא יצאו. לחצי עליהן לנסות שוב.` : `${cards.length} כרטיסים · ${set.pages.length} ${set.pages.length === 1 ? 'דף' : 'דפים'} · מוכן`}
+          {saved && !drawing ? saved : drawing > 0 ? <><span className="cs-dot" /> מציירת {done} מתוך {slots.length}…</> : failed ? `${failed} תמונות לא יצאו. לחצי עליהן לנסות שוב.` : `${cards.length} כרטיסים · ${set.pages.length} ${set.pages.length === 1 ? 'דף' : 'דפים'} · מוכן`}
         </span>
       </div>
 
@@ -286,6 +328,8 @@ function SetView({ id }: { id: string }) {
           onSave={(patch) => apply('card', () => cardsApi.updateCard(id, card.id, patch)).then(ok => { if (ok) setOpenCard(null); })} />
       )}
 
+      {/* full size, off screen: the source of the saved pictures */}
+      {createPortal(<div className="cs-export" ref={exportRef} aria-hidden="true">{set.pages.map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
       {createPortal(<div className="cs-print-root">{set.pages.map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
     </div>
   );

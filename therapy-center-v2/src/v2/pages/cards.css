@@ -119,12 +119,19 @@ html.nb .cs-redo { display: flex; flex-direction: column; gap: 8px; padding-top:
 html.nb .cs-redo .nb-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; }
 html.nb .cs-remove { align-self: center; border: 0; background: none; color: var(--red); font: 600 14.5px var(--f-body); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px; }
 
+/* off-screen full-size sheets, the source of "שמירה לתמונות" */
+.cs-export { position: fixed; left: -20000px; top: 0; pointer-events: none; }
+.cs-export .cs-sheet { width: 1240px; height: 1754px; aspect-ratio: auto; }
+html.nb .cs-ready { animation: cs-pop .35s ease-out; }
+@keyframes cs-pop { from { transform: scale(.92); opacity: .4; } }
+
 /* ---------- print: only the A4 sheets ---------- */
 .cs-print-root { display: none; }
 @media print {
   @page { size: A4; margin: 0; }
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
   body > *:not(.cs-print-root) { display: none !important; }
+  .cs-export { display: none !important; }
   .cs-print-root { display: block; }
   .cs-print-root .cs-sheet { width: 210mm; height: 297mm; aspect-ratio: auto; break-after: page; page-break-after: always; overflow: hidden; }
   .cs-print-root .cs-sheet:last-child { break-after: auto; page-break-after: auto; }
