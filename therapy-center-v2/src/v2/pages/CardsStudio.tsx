@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toBlob } from 'html-to-image';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +7,7 @@ import { cardsApi, type CardHalf, type CardItem, type CardPage, type CardSet, ty
 import Icon from '../Icon';
 import { Recorder } from './Studio';
 import StudioSwitch from './StudioSwitch';
-import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles } from './saveImages';
+import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles, snapshot } from './saveImages';
 import './studio.css';
 import './cards.css';
 
@@ -209,8 +208,7 @@ function SetView({ id }: { id: string }) {
       const sheets = [...root.querySelectorAll<HTMLElement>('.cs-sheet')];
       const files: File[] = [];
       for (let i = 0; i < sheets.length; i++) {
-        const blob = await toBlob(sheets[i], { width: 1240, height: 1754, pixelRatio: 1, cacheBust: false, backgroundColor: '#ffffff', fontEmbedCSS: fontCss });
-        if (!blob) throw new Error('no image');
+        const blob = await snapshot(sheets[i], { width: 1240, height: 1754, fontEmbedCSS: fontCss });
         files.push(new File([blob], `${safeName(set.title)}${sheets.length > 1 ? ` ${i + 1}` : ''}.png`, { type: 'image/png' }));
       }
       const how = await deliverImages(files);

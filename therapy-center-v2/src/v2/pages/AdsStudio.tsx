@@ -2,13 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { toBlob } from 'html-to-image';
 import { useAuth } from '../../contexts/AuthContext';
 import { adsApi, type Ad, type AdFields, type AdLayout, type AdPalette } from '../../api/client';
 import Icon from '../Icon';
 import { Recorder } from './Studio';
 import StudioSwitch from './StudioSwitch';
-import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles } from './saveImages';
+import { deliverImages, fontEmbedCss, isHomeScreenApp, safeName, shareFiles, snapshot } from './saveImages';
 import './studio.css';
 import './cards.css';
 import './ads.css';
@@ -175,9 +174,7 @@ function AdView({ id }: { id: string }) {
     await document.fonts.ready;
     const [w, h] = SIZE[ad.layout];
     const node = exportRef.current.firstElementChild as HTMLElement;
-    const blob = await toBlob(node, { width: w, height: h, pixelRatio, cacheBust: false, backgroundColor: '#ffffff', fontEmbedCSS: await adFontCss() });
-    if (!blob) throw new Error('no image');
-    return blob;
+    return snapshot(node, { width: w, height: h, pixelRatio, fontEmbedCSS: await adFontCss(), topSelector: '.ad-sticker' });
   }
 
   const [ready, setReady] = useState<File[] | null>(null); // made, waiting for one more tap (iPhone)

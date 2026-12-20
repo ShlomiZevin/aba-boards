@@ -65,3 +65,85 @@ export function shareFiles(files: File[]) {
 }
 
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|]/g, '').trim() || 'תמונה';
+
+// ---------------------------------------------------------------- a page -> one PNG, iPhone-safe
+// html-to-image draws the page through an SVG, and Safari (every browser on iPhone) leaves the <img>s inside it
+// blank. So: (1) the page without its pictures, (2) each picture drawn straight onto the canvas where it sits
+// (object-fit / object-position / the rounded frame kept), (3) anything that lies over a picture (topSelector,
+// e.g. the ad's sticker) drawn again on top.
+const SNAP_CSS = `.snap-noimg img{visibility:hidden!important}
+.snap-top{background:transparent!important;box-shadow:none!important}
+.snap-top *{visibility:hidden!important}
+.snap-top [data-snap-top],.snap-top [data-snap-top] *{visibility:visible!important}`;
+let snapStyle = false;
+function ensureSnapStyle() {
+  if (snapStyle) return;
+  const el = document.createElement('style');
+  el.textContent = SNAP_CSS;
+  document.head.appendChild(el);
+  snapStyle = true;
+}
+
+const px = (v: string) => parseFloat(v) || 0;
+const pos = (v: string, free: number) => (v.endsWith('%') ? free * (px(v) / 100) : px(v));
+
+export async function snapshot(node: HTMLElement, o: { width: number; height: number; pixelRatio?: number; fontEmbedCSS?: string; topSelector?: string }): Promise<Blob> {
+  ensureSnapStyle();
+  const { toCanvas } = await import('html-to-image');
+  const pr = o.pixelRatio || 1;
+  const opts = { width: o.width, height: o.height, pixelRatio: pr, cacheBust: false, fontEmbedCSS: o.fontEmbedCSS };
+
+  node.classList.add('snap-noimg');
+  let canvas: HTMLCanvasElement;
+  try { canvas = await toCanvas(node, { ...opts, backgroundColor: '#ffffff' }); } finally { node.classList.remove('snap-noimg'); }
+  const ctx = canvas.getContext('2d')!;
+  const nr = node.getBoundingClientRect();
+  const sx = (canvas.width / pr) / nr.width; // the node may be laid out at its export size already (then 1)
+
+  for (const img of [...node.querySelectorAll('img')]) {
+    if (!img.src) continue;
+    await img.decode().catch(() => {});
+    if (!img.naturalWidth) continue;
+    const r = img.getBoundingClientRect();
+    const cs = getComputedStyle(img);
+    const box = { x: (r.left - nr.left) * sx, y: (r.top - nr.top) * sx, w: r.width * sx, h: r.height * sx };
+    const k = cs.objectFit === 'cover' ? Math.max(box.w / img.naturalWidth, box.h / img.naturalHeight)
+      : cs.objectFit === 'fill' ? 0 : Math.min(box.w / img.naturalWidth, box.h / img.naturalHeight);
+    const dw = k ? img.naturalWidth * k : box.w;
+    const dh = k ? img.naturalHeight * k : box.h;
+    const [ox = '50%', oy = '50%'] = (cs.objectPosition || '50% 50%').split(' ');
+    const dx = box.x + pos(ox, box.w - dw);
+    const dy = box.y + pos(oy, box.h - dh);
+    // clip to the frame that holds it (a parent with overflow hidden and round corners), else to the img box
+    const parent = img.parentElement;
+    const pcs = parent ? getComputedStyle(parent) : null;
+    let clip = box;
+    let radius = px(cs.borderTopLeftRadius) * sx;
+    if (parent && pcs && pcs.overflow === 'hidden') {
+      const p = parent.getBoundingClientRect();
+      clip = { x: (p.left - nr.left) * sx, y: (p.top - nr.top) * sx, w: p.width * sx, h: p.height * sx };
+      radius = px(pcs.borderTopLeftRadius) * sx;
+    }
+    ctx.save();
+    ctx.scale(pr, pr);
+    ctx.beginPath();
+    if (radius && ctx.roundRect) ctx.roundRect(clip.x, clip.y, clip.w, clip.h, radius); else ctx.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx.clip();
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  const tops = o.topSelector ? [...node.querySelectorAll(o.topSelector)] : [];
+  if (tops.length) {
+    tops.forEach(e => e.setAttribute('data-snap-top', ''));
+    node.classList.add('snap-top');
+    try {
+      const top = await toCanvas(node, opts);
+      ctx.drawImage(top, 0, 0);
+    } finally {
+      node.classList.remove('snap-top');
+      tops.forEach(e => e.removeAttribute('data-snap-top'));
+    }
+  }
+  return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('no image'))), 'image/png'));
+}
