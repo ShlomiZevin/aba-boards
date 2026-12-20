@@ -25,6 +25,12 @@ const PALETTES: { id: AdPalette; label: string; dot: string }[] = [
   { id: 'sky', label: 'כחול', dot: '#2F8FCB' },
   { id: 'mint', label: 'ירוק', dot: '#3FA36B' },
   { id: 'sun', label: 'כתום', dot: '#E8892B' },
+  { id: 'teal', label: 'טורקיז', dot: '#1F9C93' },
+  { id: 'lavender', label: 'סגול', dot: '#8A63D2' },
+  { id: 'coral', label: 'אלמוג', dot: '#EA6A51' },
+  { id: 'berry', label: 'פטל', dot: '#C2367A' },
+  { id: 'navy', label: 'כחול כהה', dot: 'linear-gradient(135deg, #1F3263 55%, #E2A93B 55%)' },
+  { id: 'gold', label: 'זהב ושחור', dot: 'linear-gradient(135deg, #2B2520 55%, #B8862B 55%)' },
 ];
 const EXPORT_W = 1080;
 const SIZE: Record<AdLayout, [number, number]> = { poster: [EXPORT_W, Math.round(EXPORT_W * 297 / 210)], story: [EXPORT_W, 1920], square: [EXPORT_W, EXPORT_W] };
@@ -113,7 +119,7 @@ function Home() {
           <ul className="cs-sets">
             {ads.map(a => (
               <li key={a.id}>
-                <Link to={`/studio/ads/${a.id}`} className="nb-card cs-set" style={{ ['--accent' as string]: PALETTES.find(p => p.id === a.palette)?.dot || '#E0607E' }}>
+                <Link to={`/studio/ads/${a.id}`} className="nb-card cs-set" style={{ ['--accent' as string]: (PALETTES.find(p => p.id === a.palette)?.dot || '#E0607E').replace(/^linear.*?(#\w{6}) 55%\)$/, '$1') }}>
                   <Cover imageId={a.cover} />
                   <span className="cs-set-body">
                     <b>{a.title}</b>

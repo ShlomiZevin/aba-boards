@@ -294,7 +294,7 @@ export const cardsApi = {
 
 // מודעות דרושים (Michal only): Claude writes the fields, Piko paints the children, the app sets the type.
 export type AdLayout = 'poster' | 'story' | 'square';
-export type AdPalette = 'rose' | 'sky' | 'mint' | 'sun';
+export type AdPalette = 'rose' | 'sky' | 'mint' | 'sun' | 'teal' | 'lavender' | 'coral' | 'navy' | 'gold' | 'berry';
 export interface AdFields {
   kicker: string; role: string; sub: string; place: string; tagline: string; sticker: string;
   intro: string; homeLine: string; band: string;

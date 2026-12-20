@@ -20,7 +20,7 @@ const MODEL = 'claude-sonnet-5-5';
 const ADS = 'studioAds';
 const IMAGES = 'adImages';
 const LAYOUTS = ['poster', 'story', 'square'];
-const PALETTES = ['rose', 'sky', 'mint', 'sun'];
+const PALETTES = ['rose', 'sky', 'mint', 'sun', 'teal', 'lavender', 'coral', 'navy', 'gold', 'berry'];
 const IMAGE_SETUP = { model: 'flare', size: 'portrait', quality: 'medium' };
 // The look (art style + place) is hers to change in words; the rules after it always hold.
 const DEFAULT_LOOK = 'Soft warm painterly children\'s-book illustration, gentle light, pastel colours, a cosy bright playroom '
@@ -90,8 +90,9 @@ Rules:
   e.g. "A sweet smiling 4-year-old girl with light brown hair in pigtails, hugging a soft toy". Never a real person.
 - "look": English, the picture's art style and place. By default exactly: "${DEFAULT_LOOK}". Change it only when she
   asks (realistic photo, watercolour, a garden, a park...).
-- "palette": rose (pinks and purple, like the example) | sky (blues) | mint (greens) | sun (warm orange). rose by default.
-- "colors": null, unless she asks for colours none of the palettes give (gold, black, her logo's colours, "יותר כהה"):
+- "palette": rose (pinks and purple, like the example) | sky (blues) | mint (greens) | sun (warm orange) | teal (turquoise)
+  | lavender (purple) | coral (coral / peach) | navy (dark blue with gold) | gold (gold and black) | berry (raspberry / magenta). rose by default.
+- "colors": null, unless she asks for colours none of the palettes give (her logo's colours, a specific shade, "יותר כהה"):
   then {"accent":"#hex" (titles, highlights), "band":"#hex" (the strong band, dark enough for white text), "bg":"#hex"
   (the page, very light)}. Picking a palette sets "colors" back to null.
 - "note": one short Hebrew sentence to Michal (feminine) about what you did, e.g. what was missing and left out.`;
