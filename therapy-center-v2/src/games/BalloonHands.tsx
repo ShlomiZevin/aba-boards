@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -9,10 +9,8 @@ import GameSettingsSheet from './GameSettingsSheet';
 import { PoseEye, armAngle, handsUp } from './balloon-hands/pose';
 import type { Body, Hands } from './balloon-hands/pose';
 import { useBalloonSound } from './balloon-hands/sound';
-import bgArt from './balloon-hands/art/bg.webp';
-import bodyArt from './balloon-hands/art/bear-body.webp';
-import armArt from './balloon-hands/art/bear-arm.webp';
-import braceletArt from './balloon-hands/art/bracelet.webp';
+import { FIST, HeroFilm, IDLE_URL, liftOf } from './balloon-hands/hero';
+import type { Side } from './balloon-hands/hero';
 import titleArt from './balloon-hands/art/title.webp';
 import bRed from './balloon-hands/art/balloon-red.webp';
 import bBlue from './balloon-hands/art/balloon-blue.webp';
@@ -24,37 +22,33 @@ import './balloon-hands.css';
 
 /**
  * ימין ושמאל - a motion game. The tablet's front camera watches the child (on the
- * device only, nothing is recorded); a painted bear does what the child does, with the same hand (right = its own right).
+ * device only, nothing is recorded); a superhero does what the child does, with the same hand (right = HIS own right).
  * A balloon rises, the voice says "raise your RIGHT hand", the child raises it and
  * the balloon pops. The wrong hand gets a gentle "oops" and the right side lights up.
- * Errorless: reminders, then the bear shows the move; an adult can tap the balloon.
+ * Errorless: reminders, then the hero shows the move; an adult can tap the balloon.
  *
- * Prompt fading by level: 1 = the balloon on that side + the right side glows + a gold
- * star bracelet on the right hand; 2 = the balloon in the middle, the bracelet stays;
+ * Prompt fading by level: 1 = the balloon on that side + the right side glows + a glowing gold
+ * band on his right wrist; 2 = the balloon in the middle, the band stays;
  * 3 = words only.
  */
 
 const GAME_ID = 'balloon-hands';
-type Side = 'right' | 'left';
 type Phase = 'start' | 'explainQ' | 'demo' | 'find' | 'nocam' | 'play' | 'end';
 const BALLOONS = [bRed, bBlue, bYellow, bGreen, bPurple];
-const ALL_ART = [bgArt, bodyArt, armArt, braceletArt, titleArt, ...BALLOONS];
+const ALL_ART = [titleArt, ...BALLOONS];
 
-/* the painted puppet, in the art's own pixels */
-const BODY = { w: 462, h: 900, shoulder: { right: { x: 343, y: 402 }, left: { x: 120, y: 402 } } };
-const ARM = { w: 231, h: 508, px: 75, py: 452, tilt: (10 * Math.PI) / 180 };
 /**
- * NOT a mirror (Shlomi, 2026-12-26): the child's right hand moves the character's OWN right
- * hand. The character faces us, so its right side is on the LEFT of the screen.
+ * NOT a mirror (Shlomi, 2026-12-26): the child's right hand moves the hero's OWN right
+ * hand. He faces us, so his right side is on the LEFT of the screen.
  * `Side` is always the body's side; ON_SCREEN says where that side is drawn.
  */
 const ON_SCREEN: Record<Side, Side> = { right: 'left', left: 'right' };
-const REST = { right: 2.75, left: -2.75 };
-const UP = { right: 0.2, left: -0.2 };
+/** hero picture, fully raised (see HeroFilm.step) */
+const UP = 2;
 
 export const LEVEL_NAMES: Record<number, string> = {
-  1: 'בלון בצד, אור וצמיד כוכב',
-  2: 'בלון באמצע, עם צמיד כוכב',
+  1: 'בלון בצד, אור וצמיד זוהר',
+  2: 'בלון באמצע, עם צמיד זוהר',
   3: 'רק מילים',
 };
 /** For the adults: how a round counts as passed, and when the level goes up. */
@@ -133,7 +127,6 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   const [caption, setCaption] = useState<{ text: string; side?: Side } | null>(null);
   const [glow, setGlow] = useState<Side | null>(null);
   const [armFx, setArmFx] = useState<{ side: Side; kind: 'good' | 'bad'; key: number } | null>(null);
-  const [bounce, setBounce] = useState(0);
   const [popped, setPopped] = useState(0);
   const [away, setAway] = useState(false);
   const [seenFlash, setSeenFlash] = useState(false);
@@ -155,8 +148,11 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   const levelRef = useRef(level);
   levelRef.current = level;
   const demoArm = useRef<{ right: number | null; left: number | null }>({ right: null, left: null });
-  const angles = useRef({ right: REST.right, left: REST.left });
-  const armEl = useRef<{ right: HTMLDivElement | null; left: HTMLDivElement | null }>({ right: null, left: null });
+  const [hero] = useState(() => new HeroFilm());
+  const heroCv = useRef<HTMLCanvasElement | null>(null);
+  const bandEl = useRef<SVGSVGElement | null>(null);
+  const fxEl = useRef<HTMLDivElement | null>(null);
+  const fxSide = useRef<Side>('right');
   const camBox = useRef<HTMLDivElement | null>(null);
   const deb = useRef({ r: { v: false, t: 0 } as Deb, l: { v: false, t: 0 } as Deb, seen: { v: false, t: 0 } as Deb });
   const game = useRef({
@@ -174,10 +170,10 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
 
   useEffect(() => {
     let alive = true;
-    Promise.all(ALL_ART.map((src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); }))
+    Promise.all([hero.load(), ...ALL_ART.map((src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); })])
       .then(() => { if (alive) setReady(true); });
     return () => { alive = false; };
-  }, []);
+  }, [hero]);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -189,22 +185,9 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  /* the puppet's place on the screen */
-  const L = useMemo(() => {
-    const { w, h } = size;
-    const bearH = Math.min(h * 0.5, w * 0.66 * (BODY.h / BODY.w));
-    const s = bearH / BODY.h;
-    const bearW = BODY.w * s;
-    const left = (w - bearW) / 2;
-    const top = h * 0.875 - bearH;
-    const arm = (side: Side) => ({
-      left: left + BODY.shoulder[ON_SCREEN[side]].x * s - ARM.px * s,
-      top: top + BODY.shoulder[ON_SCREEN[side]].y * s - ARM.py * s,
-      width: ARM.w * s, height: ARM.h * s,
-      transformOrigin: `${ARM.px * s}px ${ARM.py * s}px`,
-    });
-    return { s, bearH, bearW, left, top, arm };
-  }, [size]);
+  /* the hero picture is 9:16, as tall as the screen, centred (a narrow phone crops its sides) */
+  const picX = (x: number) => size.w / 2 + (x - 0.5) * size.h * 0.5625;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
 
   /* ------------------------------ camera ------------------------------ */
   const fakeCam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('fakecam');
@@ -289,8 +272,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     if (!G.wrong && !helped) G.first += 1;
     if (helped) G.help += 1;
     setBalloon((b) => (b ? { ...b, state: 'pop' } : b));
-    setArmFx({ side, kind: 'good', key: G.key++ });
-    setBounce((x) => x + 1);
+    fxSide.current = side; setArmFx({ side, kind: 'good', key: G.key++ });
+   
     setGlow(null);
     setCaption({ text: 'יופי!', side });
     setPopped(G.i + 1);
@@ -307,6 +290,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     const other: Side = side === 'right' ? 'left' : 'right';
     G.wrong = true;
     G.armed = false;
+    fxSide.current = other;
     setArmFx({ side: other, kind: 'bad', key: G.key++ });
     setGlow(side);
     sound.play('oops');
@@ -337,30 +321,31 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     settle(D.l, raw.left, dt, 0.18, 0.2);
     settle(D.seen, raw.seen, dt, 0.5, 1.5);
 
-    /* the puppet */
+    /* the hero does what the child does */
     const ph = phaseRef.current;
+    const lift: Record<Side, number> = { right: 0, left: 0 };
     (['right', 'left'] as Side[]).forEach((side) => {
-      let target: number;
       const demo = demoArm.current[side];
-      if (demo !== null) target = demo;
-      else if (ph === 'start' || ph === 'explainQ' || ph === 'end' || ph === 'nocam' || touchRef.current) {
-        target = side === 'right' ? 0.55 + Math.sin(clock.current * 3) * 0.35 * (ph === 'end' ? 1 : 0.4) : REST.left;
-        if (ph === 'end' && side === 'left') target = -0.55 - Math.sin(clock.current * 3 + 1) * 0.35;
-        if (ph === 'start' || ph === 'explainQ' || ph === 'nocam') target = side === 'right' ? 0.45 + Math.sin(clock.current * 2.4) * 0.25 : REST.left;
-        if (touchRef.current && ph === 'play') target = REST[side];
-      } else {
-        const a = body ? armAngle(body, side) : null;
-        if (a === null) target = REST[side];
-        else if (side === 'right') target = Math.max(-0.6, Math.min(3.6, a < -Math.PI / 2 ? a + Math.PI * 2 : a));
-        else target = Math.max(-3.6, Math.min(0.6, a > Math.PI / 2 ? a - Math.PI * 2 : a));
+      if (demo !== null) lift[side] = demo;
+      else if (ph === 'start') lift[side] = side === 'right' && clock.current % 6 > 2 && clock.current % 6 < 4.4 ? UP : 0;
+      else if (ph === 'end') lift[side] = Math.floor(clock.current / 1.6) % 2 === (side === 'right' ? 0 : 1) ? UP : 0;
+      else if ((ph === 'find' || ph === 'play') && !touchRef.current && body) {
+        lift[side] = (side === 'right' ? D.r.v : D.l.v) ? UP : liftOf(armAngle(body, side));
       }
-      const cur = angles.current[side];
-      const next = cur + (target - cur) * Math.min(1, dt * 12);
-      angles.current[side] = next;
-      const el = armEl.current[side];
-      // `next` is the angle as in a mirror; on the character's own side it is the opposite angle
-      if (el) el.style.transform = ON_SCREEN[side] === 'right' ? `rotate(${-next - ARM.tilt}rad)` : `rotate(${-next + ARM.tilt}rad) scaleX(-1)`;
     });
+    hero.step(dt, lift);
+    const cv = heroCv.current;
+    if (cv) {
+      hero.draw(cv);
+      const H = cv.clientHeight;
+      const place = (el: HTMLElement | SVGSVGElement | null, side: Side, turn: boolean) => {
+        if (!el) return;
+        const { p, deg } = hero.wrist(side);
+        el.style.transform = `translate(${cv.clientWidth / 2 + (p[0] - 0.5) * H * 0.5625}px, ${p[1] * H}px) translate(-50%, -50%)${turn ? ` rotate(${deg}deg)` : ''}`;
+      };
+      place(bandEl.current, 'right', true);
+      place(fxEl.current, fxSide.current, false);
+    }
 
     const G = game.current;
     /* finding the child */
@@ -438,7 +423,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       } else if (G.remind === 2 && G.t > 21) {
         G.remind = 3;
         G.helped = true;
-        demoArm.current[side] = UP[side];
+        demoArm.current[side] = UP;
         sayCommand(side);
         later(2.2, () => { demoArm.current[side] = null; });
       } else if (G.remind === 3 && G.t > 29) {
@@ -451,7 +436,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         else { G.i += 1; nextTrial(); }
       }
     }
-  }, [finish, later, nextTrial, sayCommand, sound, startRound, success, total, wrong]);
+  }, [finish, hero, later, nextTrial, sayCommand, sound, startRound, success, total, wrong]);
 
   const advanceRef = useRef(advance);
   advanceRef.current = advance;
@@ -500,8 +485,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     const show = (side: Side, at: number) => {
       later(at, () => { setBalloon({ key: game.current.key++, side, spot: side, art: side === 'right' ? bRed : bBlue, state: 'rising' }); setGlow(side); sound.play('rise'); });
       later(at + 1.1, () => setBalloon((b) => (b ? { ...b, state: 'float' } : b)));
-      later(at + 1.4, () => { demoArm.current[side] = UP[side]; setCaption({ text: side === 'right' ? 'יד ימין!' : 'יד שמאל!', side }); });
-      later(at + 1.9, () => { setBalloon((b) => (b ? { ...b, state: 'pop' } : b)); sound.play('pop'); setArmFx({ side, kind: 'good', key: game.current.key++ }); setBounce((x) => x + 1); setGlow(null); });
+      later(at + 1.4, () => { demoArm.current[side] = UP; setCaption({ text: side === 'right' ? 'יד ימין!' : 'יד שמאל!', side }); });
+      later(at + 1.9, () => { setBalloon((b) => (b ? { ...b, state: 'pop' } : b)); sound.play('pop'); fxSide.current = side; setArmFx({ side, kind: 'good', key: game.current.key++ }); setGlow(null); });
       later(at + 2.8, () => { demoArm.current[side] = null; setBalloon(null); setCaption(null); });
     };
     show('right', 0.6);
@@ -519,7 +504,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     sound.unlock();
     const G = game.current;
     if (!touchRef.current || phase !== 'play' || G.mode !== 'ask') return;
-    if (side === G.seq[G.i]) { demoArm.current[side] = UP[side]; later(1.2, () => { demoArm.current[side] = null; }); success(false); }
+    if (side === G.seq[G.i]) { demoArm.current[side] = UP; later(1.2, () => { demoArm.current[side] = null; }); success(false); }
     else if (G.armed) { wrong(); later(1.2, () => { game.current.armed = true; }); }
   };
 
@@ -538,51 +523,44 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     (window as unknown as Record<string, unknown>).BALLOON_HANDS = {
       get state() {
         const G = game.current;
-        return { phase: phaseRef.current, mode: G.mode, i: G.i, target: G.seq[G.i], first: G.first, help: G.help, seq: G.seq, cam, level: levelRef.current, costMs: eyeRef.current?.costMs ?? 0, body: !!eyeRef.current?.body, hands: handsUp(eyeRef.current?.body ?? null) };
+        return { phase: phaseRef.current, mode: G.mode, i: G.i, target: G.seq[G.i], first: G.first, help: G.help, seq: G.seq, cam, level: levelRef.current, costMs: eyeRef.current?.costMs ?? 0, body: !!eyeRef.current?.body, hands: handsUp(eyeRef.current?.body ?? null), hero: hero.info };
       },
       /** pretend hands: {right, left} or null to give the camera back */
       fake(h: { right: boolean; left: boolean } | null) { fakeRef.current = h ? fakeBody(h) : null; },
       /** fast-forward the game's clock */
       ff(sec: number) { for (let t = 0; t < sec; t += 0.05) advanceRef.current(0.05, performance.now()); },
     };
-  }, [cam]);
+  }, [cam, hero]);
 
   /* ------------------------------ drawing ------------------------------ */
-  const balloonH = size.h * 0.2;
+  // the balloon waits right above the raised fist, so the hero really pops it
+  const balloonH = size.h * 0.13;
   const balloonStyle = (b: Balloon): React.CSSProperties => {
-    const x = b.spot === 'mid' ? 0.5 : ON_SCREEN[b.spot] === 'right' ? 0.78 : 0.22;
-    const y = b.spot === 'mid' ? 0.165 : 0.17;
-    return { left: size.w * x - balloonH * 0.21, top: size.h * y, height: balloonH };
+    const x = b.spot === 'mid' ? 0.5 : FIST[b.spot][0];
+    return { left: picX(x), top: size.h * (b.spot === 'mid' ? 0.29 : 0.235) - balloonH, height: balloonH };
   };
-  const braceletOn = level < 3;
-  const s = L.s;
+  const bandOn = level < 3;
   const showCamBox = phase === 'find' || (showCamera && phase === 'play' && !touchMode);
 
   const ui = (
     <div className="bh-root" dir="rtl">
-      <div className={`bh-stage${ready ? ' is-ready' : ''}`} style={{ width: size.w, height: size.h, backgroundImage: `url(${bgArt})` }}>
+      <div className={`bh-stage${ready ? ' is-ready' : ''}`} style={{ width: size.w, height: size.h, backgroundImage: `url(${IDLE_URL})` }}>
+        {/* the hero: whole-body frames on one canvas */}
+        <div key={armFx?.kind === 'bad' ? `x${armFx.key}` : 'ok'} className={`bh-hero${armFx?.kind === 'bad' ? ' is-shake' : ''}`} dir="ltr">
+          <canvas ref={heroCv} width={Math.round(size.w * dpr)} height={Math.round(size.h * dpr)} />
+          <svg ref={bandEl} className="bh-band" viewBox="0 0 40 26" style={{ width: size.h * 0.034, opacity: bandOn ? 1 : 0 }} aria-hidden>
+            <defs><linearGradient id="bhGold" x1="0" x2="1"><stop offset="0" stopColor="#b9770a" /><stop offset=".3" stopColor="#ffe27a" /><stop offset=".5" stopColor="#fffbe0" /><stop offset=".75" stopColor="#ffc93c" /><stop offset="1" stopColor="#a86400" /></linearGradient></defs>
+            <path d="M1 5 Q20 12 39 5 L39 17 Q20 25 1 17 Z" fill="url(#bhGold)" stroke="#fff3b0" strokeWidth="1" />
+          </svg>
+          <div ref={fxEl} className="bh-fx" style={{ width: size.h * 0.2, height: size.h * 0.2 }}>
+            {armFx && <i key={armFx.key} className={`is-${armFx.kind}`} />}
+          </div>
+        </div>
+
         {/* the halves: light for the side to use; taps in touch mode */}
         <div className="bh-halves" dir="ltr">
           <div className={`bh-half bh-left${glow && ON_SCREEN[glow] === 'left' ? ' is-lit' : ''}`} onPointerDown={() => tapSide(ON_SCREEN.left)} />
           <div className={`bh-half bh-right${glow && ON_SCREEN[glow] === 'right' ? ' is-lit' : ''}`} onPointerDown={() => tapSide(ON_SCREEN.right)} />
-        </div>
-
-        {/* the bear */}
-        <div className="bh-puppet" dir="ltr">
-          <img key={`b${bounce}`} className={`bh-body${bounce ? ' is-bounce' : ''}`} src={bodyArt} alt=""
-            style={{ left: L.left, top: L.top, width: L.bearW, height: L.bearH }} draggable={false} />
-          {(['left', 'right'] as Side[]).map((side) => (
-            <div key={side} ref={(el) => { armEl.current[side] = el; }} className="bh-arm" style={L.arm(side)}>
-              <div key={armFx?.side === side ? armFx.key : 0}
-                className={`bh-arm-in${armFx?.side === side ? ` is-${armFx.kind}` : ''}`}>
-                <img src={armArt} alt="" draggable={false} />
-                {side === 'right' && (
-                  <img className="bh-bracelet" src={braceletArt} alt="" draggable={false}
-                    style={{ left: 50 * s, top: 125 * s, width: 150 * s, opacity: braceletOn ? 1 : 0 }} />
-                )}
-              </div>
-            </div>
-          ))}
         </div>
 
         {/* the balloon */}
@@ -590,7 +568,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
           <div key={balloon.key} className={`bh-balloon is-${balloon.state}`} style={balloonStyle(balloon)} onPointerDown={tapBalloon}>
             <img src={balloon.art} alt="" draggable={false} />
             {balloon.state === 'pop' && (
-              <div className="bh-burst">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 30}deg`, ['--c' as string]: ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#b197fc'][i % 5] }} />)}</div>
+              <div className="bh-burst">{Array.from({ length: 20 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 18}deg`, ['--r' as string]: `${[70, 125, 95, 150][i % 4]}px`, ['--c' as string]: ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#b197fc'][i % 5] }} />)}</div>
             )}
           </div>
         )}
@@ -633,7 +611,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
 
         {phase === 'find' && (
           <div className="bh-find">
-            <div className="bh-find-text">{seenFlash ? 'דובי רואה אותך!' : cam === 'loading' ? 'פותחים את המצלמה...' : 'עומדים מול המסך'}</div>
+            <div className="bh-find-text">{seenFlash ? 'הגיבור רואה אותך!' : cam === 'loading' ? 'פותחים את המצלמה...' : 'עומדים מול המסך'}</div>
             <div className="bh-find-adult">למבוגר: הטאבלט עומד, הילד במרחק 1-2 מטר, רואים ראש, כתפיים וידיים. התמונה לא נשמרת ולא נשלחת.</div>
             <button className="bh-link" onClick={() => { setTouchMode(true); touchRef.current = true; stopCamera(); startRound(); }}>לשחק בלי מצלמה</button>
           </div>
@@ -681,7 +659,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
           {canEdit && phase === 'start' && <button className="bh-round" onClick={() => setShowSettings(true)} aria-label="הגדרות">⚙</button>}
         </div>
         {phase === 'start' && canEdit && (
-          <div className="bh-level-tag">רמה {level}: {LEVEL_NAMES[level]}{!fixedLevel ? ` · ${Number(saved.streak) || 0}/${PASSES_TO_LEVEL} לרמה הבאה` : ''}</div>
+          <div className="bh-level-tag">רמה {level}: {LEVEL_NAMES[level]}{!fixedLevel && level < 3 ? ` · ${Number(saved.streak) || 0}/${PASSES_TO_LEVEL} לרמה הבאה` : ''}</div>
         )}
       </div>
 

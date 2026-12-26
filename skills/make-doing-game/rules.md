@@ -122,3 +122,11 @@ extra, because the players are young children in ABA therapy. Add a principle he
 - **A camera <video> must stay in the page**: taken out of the DOM it is paused by the browser and the game goes blind on its
   last frame (balloon-hands went live like that, 2026-12-26). Keep it mounted and hide it; a guard replays a paused video.
   Test a WHOLE round with a MOVING fake camera (`game-assets/balloon-hands/tests/round.cjs`), never only the first detection.
+- **A character that moves = a film of the whole body, not cut-out limbs** (Shlomi, 2026-12-26: the rotating arm looked "broken").
+  Recipe (`game-assets/balloon-hands/hero/`): one sharp still at rest + an edit of it per end pose (identical but for the arm)
+  -> Seedance `fast` 4s from still to still (~$0.23) -> `measure.cjs` (pose model on every frame: right limb? smooth?) ->
+  `build.py` (align to the stills with ECC, colour match, frames evenly spaced by the arm's angle, 540x960 webp, ~2.7 MB in all)
+  -> `hero.ts` plays them on a canvas, following the child's arm. The video model mixes up left/right: start from the pose with
+  the arm already UP, ask it to lower it, and play it backwards.
+- **Right/left is never a mirror** (his rule): the child's right hand = the character's OWN right hand (screen left when he faces us).
+- He prefers realistic / cinematic over storybook for this game (older kids, superhero).
