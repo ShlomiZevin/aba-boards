@@ -18,6 +18,7 @@ import AgendaPage from './pages/AgendaPage';
 import GoalsWeek from './v2/pages/GoalsWeek';
 import GamesRoom from './v2/pages/GamesRoom';
 import VideosRoom from './v2/pages/VideosRoom';
+import KaraokeRoom from './v2/pages/KaraokeRoom';
 import VideoPage from './pages/VideoPage';
 import DailyReportsPage from './pages/DailyReportsPage';
 import GoalsPage from './pages/GoalsPage';
@@ -127,6 +128,7 @@ function TherapistRoutes() {
           <Route path="/kid/:kidId/games" element={<GamesRoom />} />
           <Route path="/kid/:kidId/game/:gameId" element={<GamePage />} />
           <Route path="/kid/:kidId/videos" element={<VideosRoom />} />
+          <Route path="/kid/:kidId/karaoke" element={<KaraokeRoom />} />
           <Route path="/forms" element={<FormsOverview />} />
           <Route path="/notifications" element={<TherapistNotifications />} />
           <Route path="/chat" element={<ChatCenter />} />
@@ -166,6 +168,7 @@ function ParentRoutes() {
         <Route path="/games" element={<GamesRoom />} />
         <Route path="/game/:gameId" element={<GamePage />} />
         <Route path="/videos" element={<VideosRoom />} />
+        <Route path="/karaoke" element={<KaraokeRoom />} />
         <Route path="/video/:videoId" element={<VideoPage />} />
         <Route path="/agenda" element={<AgendaPage />} />
         <Route path="/daily-reports/*" element={<DailyReportsPage />} />
@@ -251,6 +254,7 @@ function App() {
             <Route path="/kid/:kidId/games" element={<AdminLayout><GamesRoom /></AdminLayout>} />
             <Route path="/kid/:kidId/game/:gameId" element={<AuthGuard><GamePage /></AuthGuard>} />
             <Route path="/kid/:kidId/videos" element={<AdminLayout><VideosRoom /></AdminLayout>} />
+            <Route path="/kid/:kidId/karaoke" element={<AdminLayout><KaraokeRoom /></AdminLayout>} />
             <Route path="/kid/:kidId/video/:videoId" element={<AuthGuard><VideoPage /></AuthGuard>} />
             <Route path="/kid/:kidId/agenda" element={<AuthGuard><AgendaPage /></AuthGuard>} />
             <Route path="/kid/:kidId/daily-reports/*" element={<AuthGuard><DailyReportsPage /></AuthGuard>} />

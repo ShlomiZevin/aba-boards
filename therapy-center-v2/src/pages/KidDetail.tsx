@@ -901,6 +901,7 @@ export default function KidDetail() {
           {isParentView && <Link to={`/p/${kidId}/models`} className="kh-tile tone-peach"><Icon name="blocks" /><span>מודלים</span></Link>}
           <Link to={links.kidGames(kidId!)} className="kh-tile tone-pink"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.2l-.4 3.6a2.4 2.4 0 0 1-4.3 1.2L15 15H9l-1.3 2a2.4 2.4 0 0 1-4.3-1.2L3 12.2A4 4 0 0 1 7 8z M7.5 11v3 M6 12.5h3 M15.5 12h.01 M17.5 13.5h.01" /></svg><span>חדר המשחקים</span></Link>
           {(isSuperAdmin || (kid?.videos || []).some((v) => v && v.enabled && !!getVideo(v.id)?.src)) && <Link to={links.kidVideos(kidId!)} className="kh-tile tone-sky"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z M10 9v6l5-3z" /></svg><span>חדר הסרטונים</span></Link>}
+          <Link to={links.kidKaraoke(kidId!)} className="kh-tile tone-lilac"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15.5 3.5a5 5 0 1 1-4.6 7l-6.4 6.9a1.6 1.6 0 0 1-2.3-2.3l6.9-6.4a5 5 0 0 1 6.4-5.2z M11.6 8.4l4 4" /></svg><span>חדר הקריוקי</span></Link>
         </div>
       </header>
 

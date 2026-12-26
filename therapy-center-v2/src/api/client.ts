@@ -1102,3 +1102,22 @@ export const imagesApi = {
       body: JSON.stringify({ prompt, model, ...history }),
     }),
 };
+
+// Karaoke room (חדר הקריוקי) — songs stay on YouTube; we keep the saved links and who sang what.
+export interface KaraokeSong { videoId: string; title: string; channel: string; thumb: string; addedAt?: string; addedBy?: string }
+export interface KaraokePlay { videoId: string; title: string; channel: string; thumb: string; at: string; by: string }
+export interface KaraokeRoomData { songs: KaraokeSong[]; history: KaraokePlay[] }
+
+export const karaokeApi = {
+  get: (kidId: string) => fetchApi<KaraokeRoomData>(`/kids/${kidId}/karaoke`),
+  search: (kidId: string, q: string) =>
+    fetchApi<KaraokeSong[]>(`/kids/${kidId}/karaoke/search?q=${encodeURIComponent(q)}`),
+  save: (kidId: string, song: KaraokeSong) =>
+    fetchApi<KaraokeRoomData>(`/kids/${kidId}/karaoke/songs`, { method: 'POST', body: JSON.stringify(song) }),
+  remove: (kidId: string, videoId: string) =>
+    fetchApi<KaraokeRoomData>(`/kids/${kidId}/karaoke/songs/${videoId}`, { method: 'DELETE' }),
+  logPlay: (kidId: string, song: KaraokeSong) =>
+    fetchApi<KaraokeRoomData>(`/kids/${kidId}/karaoke/plays`, { method: 'POST', body: JSON.stringify(song) }),
+  clearHistory: (kidId: string) =>
+    fetchApi<KaraokeRoomData>(`/kids/${kidId}/karaoke/plays`, { method: 'DELETE' }),
+};

@@ -287,6 +287,35 @@ router.put('/kids/:kidId/agenda/days/:date/done', agendaHandler(async (req, res)
   res.json(await therapyService.setKidAgendaItemDone(req.params.kidId, req.params.date, itemId, !!done));
 }));
 
+// Karaoke room (חדר הקריוקי) — YouTube songs embedded; saved songs + history per kid.
+// Everyone with access to the kid (parents, therapists, admins) searches, saves and sings.
+const karaoke = require('../services/karaoke');
+
+router.get('/kids/:kidId/karaoke', agendaHandler(async (req, res) => {
+  res.json(await karaoke.get(req.params.kidId));
+}));
+
+router.get('/kids/:kidId/karaoke/search', agendaHandler(async (req, res) => {
+  res.json(await karaoke.search(req.query.q));
+}));
+
+router.post('/kids/:kidId/karaoke/songs', agendaHandler(async (req, res) => {
+  res.json(await karaoke.saveSong(req.params.kidId, req.body, await karaoke.whoIs(req)));
+}));
+
+router.delete('/kids/:kidId/karaoke/songs/:videoId', agendaHandler(async (req, res) => {
+  res.json(await karaoke.removeSong(req.params.kidId, req.params.videoId));
+}));
+
+router.post('/kids/:kidId/karaoke/plays', agendaHandler(async (req, res) => {
+  res.json(await karaoke.logPlay(req.params.kidId, req.body, await karaoke.whoIs(req)));
+}));
+
+router.delete('/kids/:kidId/karaoke/plays', agendaHandler(async (req, res) => {
+  if (req.authType === 'parent') throw Object.assign(new Error('אין הרשאה'), { status: 403 });
+  res.json(await karaoke.clearHistory(req.params.kidId));
+}));
+
 // Daily report (דיווח יומי). Staff write; parents may read their own kid's.
 const reportHandler = (fn, { write = false } = {}) => agendaHandler(async (req, res) => {
   if (write && req.authType === 'parent') {

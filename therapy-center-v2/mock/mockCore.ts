@@ -320,6 +320,66 @@ const ROUTINE = {
   noon: [{ id: 'r4', title: 'טיפול עם שירה', icon: '🧩', time: '14:00' }, { id: 'r5', title: 'משחק בחצר', icon: '⚽' }],
   evening: [{ id: 'r6', title: 'מקלחת', icon: '🚿', time: '18:30' }, { id: 'r7', title: 'סיפור ושינה', icon: '🌙', time: '19:30' }],
 };
+// Karaoke room — a canned search (real YouTube ids, so the thumbnails and the player work in dev)
+const KARAOKE_SAMPLE = [
+ {
+  "videoId": "p3B_tjytTgg",
+  "title": "ספיישל שירי קריוקי - ילדות ישראלית",
+  "channel": "ילדות ישראלית",
+  "thumb": "https://i.ytimg.com/vi/p3B_tjytTgg/mqdefault.jpg"
+ },
+ {
+  "videoId": "WTsuvi7IzLo",
+  "title": "תמיד אוהב אותי - ששון שאולוב - שרים קריוקי",
+  "channel": "שרים קריוקי",
+  "thumb": "https://i.ytimg.com/vi/WTsuvi7IzLo/mqdefault.jpg"
+ },
+ {
+  "videoId": "anLhUhEnyuE",
+  "title": "שירי ילדות השירים המשחקים - עוזי חיטמן - קריוקי",
+  "channel": "בא-לי קריוקי",
+  "thumb": "https://i.ytimg.com/vi/anLhUhEnyuE/mqdefault.jpg"
+ },
+ {
+  "videoId": "w8X4YDwd6Rc",
+  "title": "הסבון בכה מאוד - הפרויקט של רביבו - שרים קריוקי",
+  "channel": "שרים קריוקי",
+  "thumb": "https://i.ytimg.com/vi/w8X4YDwd6Rc/mqdefault.jpg"
+ },
+ {
+  "videoId": "KfsmMFNyM7Q",
+  "title": "מצעד החיקויים שתיים - מני ממטרה - שרים קריוקי",
+  "channel": "שרים קריוקי",
+  "thumb": "https://i.ytimg.com/vi/KfsmMFNyM7Q/mqdefault.jpg"
+ },
+ {
+  "videoId": "8GBQfEODqMY",
+  "title": "רציתי שתדע - עוזי חיטמן -קריוקי",
+  "channel": "בא-לי קריוקי",
+  "thumb": "https://i.ytimg.com/vi/8GBQfEODqMY/mqdefault.jpg"
+ },
+ {
+  "videoId": "JV8mUuCKcvo",
+  "title": "הילדה הכי יפה בגן - קריוקי",
+  "channel": "oren lev pro",
+  "thumb": "https://i.ytimg.com/vi/JV8mUuCKcvo/mqdefault.jpg"
+ },
+ {
+  "videoId": "ZephDqx9DPU",
+  "title": "בניה ברבי - קרן שמש (קריוקי פסנתר)",
+  "channel": "קריוקי פסנתר - הערוץ הרשמי",
+  "thumb": "https://i.ytimg.com/vi/ZephDqx9DPU/mqdefault.jpg"
+ }
+];
+const karaoke: Record<string, Doc> = {};
+const kRoom = (id: string) => (karaoke[id] ||= { songs: [], history: [] });
+on('GET', '/api/therapy/kids/:id/karaoke/search', () => KARAOKE_SAMPLE);
+on('GET', '/api/therapy/kids/:id/karaoke', m => kRoom(m[1]));
+on('POST', '/api/therapy/kids/:id/karaoke/songs', (m, _q, b) => { const r = kRoom(m[1]); if (!r.songs.some((s: Doc) => s.videoId === b.videoId)) r.songs.unshift({ ...b, addedAt: new Date().toISOString(), addedBy: 'מיכל' }); return r; });
+on('DELETE', '/api/therapy/kids/:id/karaoke/songs/:vid', m => { const r = kRoom(m[1]); r.songs = r.songs.filter((s: Doc) => s.videoId !== m[2]); return r; });
+on('POST', '/api/therapy/kids/:id/karaoke/plays', (m, _q, b) => { const r = kRoom(m[1]); r.history.unshift({ ...b, at: new Date().toISOString(), by: 'מיכל' }); return r; });
+on('DELETE', '/api/therapy/kids/:id/karaoke/plays', m => { const r = kRoom(m[1]); r.history = []; return r; });
+
 const agendas: Record<string, Doc> = {};
 on('GET', '/api/therapy/kids/:id/agenda', m => (agendas[m[1]] ||= { routine: Object.fromEntries([0, 1, 2, 3, 4].map(d => [d, ROUTINE])), days: {} }));
 on('PUT', '/api/therapy/kids/:id/agenda/routine', (m, _q, b) => { (agendas[m[1]] ||= { routine: {}, days: {} }).routine = b.routine; return b.routine; });
