@@ -24,7 +24,7 @@ import './balloon-hands.css';
 
 /**
  * ימין ושמאל - a motion game. The tablet's front camera watches the child (on the
- * device only, nothing is recorded); a painted bear copies the child like a mirror.
+ * device only, nothing is recorded); a painted bear does what the child does, with the same hand (right = its own right).
  * A balloon rises, the voice says "raise your RIGHT hand", the child raises it and
  * the balloon pops. The wrong hand gets a gentle "oops" and the right side lights up.
  * Errorless: reminders, then the bear shows the move; an adult can tap the balloon.
@@ -43,6 +43,12 @@ const ALL_ART = [bgArt, bodyArt, armArt, braceletArt, titleArt, ...BALLOONS];
 /* the painted puppet, in the art's own pixels */
 const BODY = { w: 462, h: 900, shoulder: { right: { x: 343, y: 402 }, left: { x: 120, y: 402 } } };
 const ARM = { w: 231, h: 508, px: 75, py: 452, tilt: (10 * Math.PI) / 180 };
+/**
+ * NOT a mirror (Shlomi, 2026-12-26): the child's right hand moves the character's OWN right
+ * hand. The character faces us, so its right side is on the LEFT of the screen.
+ * `Side` is always the body's side; ON_SCREEN says where that side is drawn.
+ */
+const ON_SCREEN: Record<Side, Side> = { right: 'left', left: 'right' };
 const REST = { right: 2.75, left: -2.75 };
 const UP = { right: 0.2, left: -0.2 };
 
@@ -192,8 +198,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     const left = (w - bearW) / 2;
     const top = h * 0.875 - bearH;
     const arm = (side: Side) => ({
-      left: left + BODY.shoulder[side].x * s - ARM.px * s,
-      top: top + BODY.shoulder[side].y * s - ARM.py * s,
+      left: left + BODY.shoulder[ON_SCREEN[side]].x * s - ARM.px * s,
+      top: top + BODY.shoulder[ON_SCREEN[side]].y * s - ARM.py * s,
       width: ARM.w * s, height: ARM.h * s,
       transformOrigin: `${ARM.px * s}px ${ARM.py * s}px`,
     });
@@ -352,7 +358,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       const next = cur + (target - cur) * Math.min(1, dt * 12);
       angles.current[side] = next;
       const el = armEl.current[side];
-      if (el) el.style.transform = side === 'right' ? `rotate(${next - ARM.tilt}rad)` : `rotate(${next + ARM.tilt}rad) scaleX(-1)`;
+      // `next` is the angle as in a mirror; on the character's own side it is the opposite angle
+      if (el) el.style.transform = ON_SCREEN[side] === 'right' ? `rotate(${-next - ARM.tilt}rad)` : `rotate(${-next + ARM.tilt}rad) scaleX(-1)`;
     });
 
     const G = game.current;
@@ -543,7 +550,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   /* ------------------------------ drawing ------------------------------ */
   const balloonH = size.h * 0.2;
   const balloonStyle = (b: Balloon): React.CSSProperties => {
-    const x = b.spot === 'right' ? 0.78 : b.spot === 'left' ? 0.22 : 0.5;
+    const x = b.spot === 'mid' ? 0.5 : ON_SCREEN[b.spot] === 'right' ? 0.78 : 0.22;
     const y = b.spot === 'mid' ? 0.165 : 0.17;
     return { left: size.w * x - balloonH * 0.21, top: size.h * y, height: balloonH };
   };
@@ -556,8 +563,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       <div className={`bh-stage${ready ? ' is-ready' : ''}`} style={{ width: size.w, height: size.h, backgroundImage: `url(${bgArt})` }}>
         {/* the halves: light for the side to use; taps in touch mode */}
         <div className="bh-halves" dir="ltr">
-          <div className={`bh-half bh-left${glow === 'left' ? ' is-lit' : ''}`} onPointerDown={() => tapSide('left')} />
-          <div className={`bh-half bh-right${glow === 'right' ? ' is-lit' : ''}`} onPointerDown={() => tapSide('right')} />
+          <div className={`bh-half bh-left${glow && ON_SCREEN[glow] === 'left' ? ' is-lit' : ''}`} onPointerDown={() => tapSide(ON_SCREEN.left)} />
+          <div className={`bh-half bh-right${glow && ON_SCREEN[glow] === 'right' ? ' is-lit' : ''}`} onPointerDown={() => tapSide(ON_SCREEN.right)} />
         </div>
 
         {/* the bear */}

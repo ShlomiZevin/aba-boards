@@ -81,7 +81,7 @@ body.bh-open { overflow: hidden; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, .2); background: #dde; width: 22%; aspect-ratio: 1; left: 3%; bottom: 11%; }
 .bh-cam.is-big { width: 46%; left: 27%; bottom: auto; top: 17%; }
 .bh-cam.is-hidden { width: 2px; border: 0; opacity: 0; box-shadow: none; pointer-events: none; }
-.bh-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.bh-cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* screens */
 .bh-start { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9% 6% 7%; pointer-events: none; }
