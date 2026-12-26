@@ -575,10 +575,12 @@ Changes are asked in words too ("add purple", "a cup instead of the bottle"); un
   screen preview and the printed page; printing renders the sheets through a portal and hides the app.
 - Styles: toy (default, glossy like her colour cards) · flat · photo · line (for colouring). Cards per page:
   1, 2, 4, 6, 8, 9, 10, 12 — a short last page keeps the same card size.
-- **למה-כי cards** (`kind: 'whyBecause'`): Claude picks it when she asks for why-because / cause and effect. A card is
-  two halves, the result ("למה הילד בוכה?") and the cause in `card.b` ("כי הוא נפל"), each its own picture of the
-  same child; 1/2/4/6 per page; an optional dashed cut line (`cutLine`) for a matching game. Every picture slot
-  (card or half) goes through the same `advance()` (`slotsOf`).
+- **למה-כי cards** (`kind: 'whyBecause'`): Claude picks it when she asks for why-because / cause and effect. Each
+  situation is stored as one card (`label` "למה...?" + its cause in `card.b`, "כי ...") but PRINTS as two separate
+  square picture cards side by side, the למה picture right and the כי picture left, with **no words on them** (she
+  asks aloud; the words show only in the card editor) and no page titles. All situations run as one stream: 2, 6
+  (default) or 8 cards a page. Social situations for ages 7-8, full realistic scenes, the same child in both pictures.
+  Every picture slot (card or `b`) goes through the same `advance()` (`slotsOf`).
 
 ## מודעות דרושים (help-wanted ads) — inside סטודיו קסם, Michal only
 
