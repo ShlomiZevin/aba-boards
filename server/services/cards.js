@@ -28,7 +28,7 @@ const MAX_INFLIGHT = 8;
 const MAX_PAGES = 12;
 const MAX_CARDS = 120;
 const PER_PAGE = [1, 2, 4, 6, 8, 9, 10, 12];
-const PAIR_PER_PAGE = [1, 2, 4, 6];
+const PAIR_PER_PAGE = [2, 6, 8]; // למה-כי: square picture cards a page, each situation is two cards (למה + כי) side by side
 const IMAGE_SETUP = { model: 'flare', size: 'square', quality: 'low' };
 
 const STYLES = {
@@ -77,18 +77,25 @@ Rules:
 - "labels": true unless she asks for pictures only.
 - At most ${MAX_PAGES} pages and ${MAX_CARDS} cards.
 - "kind": "cards" normally. When she asks for למה-כי cards (why-because, cause and effect, סיבה ותוצאה, "כי ולמה"):
-  "kind": "whyBecause". Then every card is one situation in two halves: "label" is the question about the result,
-  starting with למה and ending with ? ("למה הילד בוכה?"), "subject" the picture of the result; "because" = {"label":
-  the answer starting with כי ("כי הוא נפל ונחבל בברך"), "subject": the picture of the cause}.
-  Each subject is a FULL SCENE, never a child alone on an empty background: where it happens (a playground, a kitchen,
-  a classroom, a street in the rain), the people and the objects that tell the story, and what is happening, so the
-  child can read the cause from the picture alone. E.g. result: "a 5-year-old boy with short brown hair in a blue
-  t-shirt sits on the playground ground crying, holding his scraped knee, his mother kneeling to comfort him, the slide
-  behind them"; cause: "the same boy in the blue t-shirt tripping over a ball while running on the playground, about to
-  fall, the slide and a sandbox behind him". The two pictures show the SAME child (same hair, same clothes, described
-  the same way in both). Keep hurt and conflict gentle (a child holding a knee, never blood or a wound; a toy pulled away, never hitting). Everyday situations a young child understands: feelings, the body, safety, weather, home,
-  play, school. "style" for whyBecause is "photo" (realistic) unless she asks for drawings. perPage 1, 2, 4 or 6
-  (4 by default); highlight "".
+  "kind": "whyBecause". Every item is one situation printed as TWO separate cards side by side: the למה card and the
+  כי card. "label" is the question about the result, starting with למה and ending with ?, VERY short, 2-4 words
+  ("למה דני עצוב?"); "subject" the picture of the result; "because" = {"label": the answer starting with כי, short,
+  3-5 words ("כי לא שיתפו אותו"), "subject": the picture of the cause}. The cards are PICTURES ONLY (the words are
+  never printed, the therapist asks them aloud), so each picture must tell its half of the story by itself.
+  The children are 7-8 years old (second grade) and the situations are SOCIAL, from their real life with other
+  children: being left out of a game, taking turns, sharing, losing or winning a game, a friend grabbing a toy, being
+  invited to a birthday, a friend who helps, an accidental bump, a broken tower, saying sorry, being teased, a new kid
+  in class, a compliment from the teacher, waiting in line, a friend who moved away. Not toddler situations.
+  Each subject is a FULL SCENE, never a child alone on an empty background: where it happens (a classroom, the school
+  yard, a birthday party, a living room with a friend, a playground), the other children and the objects that tell the
+  story, and what is happening, so the child can read the cause from the picture alone. E.g. result: "a 7-year-old boy
+  with short brown hair in a blue t-shirt sits alone on a bench in the school yard looking sad, other children playing
+  ball together in the background"; cause: "the same boy in the blue t-shirt standing beside three children playing
+  ball in the school yard, one of them turning away from him with a hand raised, not letting him join". The two
+  pictures show the SAME child (same hair, same clothes, described the same way in both). Keep conflict gentle (a toy
+  pulled away, a child turning away, never hitting, blood or wounds). "style" for whyBecause is always "photo"
+  (realistic). perPage 2, 6 or 8 = square cards per page, the למה and its כי side by side (6 by default, 3 situations a page);
+  highlight ""; ONE page with all the situations, its "title" "" (no titles on these pages).
 - "note": one short Hebrew sentence to her about what you made and any choice you made for her (feminine, warm, plain).`;
 
 const PLAN_SHAPE = `Answer ONLY with JSON:
@@ -103,9 +110,9 @@ const HEX = /^#[0-9a-f]{6}$/i;
 function normalise(plan, prev) {
   const kind = plan.kind === 'whyBecause' ? 'whyBecause' : 'cards';
   let style = STYLES[plan.style] ? plan.style : (prev?.style || 'toy');
-  if (kind === 'whyBecause' && style === 'toy') style = 'photo'; // a situation is never a plastic toy: realistic by default
+  if (kind === 'whyBecause' && style !== 'flat' && style !== 'line') style = 'photo'; // a situation is realistic unless she asked for drawings
   const sizes = kind === 'whyBecause' ? PAIR_PER_PAGE : PER_PAGE;
-  const perPage = sizes.includes(Number(plan.perPage)) ? Number(plan.perPage) : (kind === 'whyBecause' ? 4 : 10);
+  const perPage = sizes.includes(Number(plan.perPage)) ? Number(plan.perPage) : (kind === 'whyBecause' ? 6 : 10);
   const old = new Map();
   for (const p of prev?.pages || []) for (const c of p.cards) {
     old.set(c.subject.toLowerCase(), c);
@@ -120,39 +127,43 @@ function normalise(plan, prev) {
   let count = 0;
   const pages = (Array.isArray(plan.pages) ? plan.pages : []).slice(0, MAX_PAGES).map(p => ({
     id: uuidv4().slice(0, 8),
-    title: clean(p.title, 40),
+    title: kind === 'whyBecause' ? '' : clean(p.title, 40), // למה-כי pages have no title: the cards get the room
     accent: HEX.test(p.accent || '') ? p.accent : '#7c5cff',
     cards: (Array.isArray(p.cards) ? p.cards : []).filter(c => c && c.subject && (kind !== 'whyBecause' || c.because?.subject)).map(c => {
-      const max = kind === 'whyBecause' ? 70 : 40;
-      const label = clean(c.label, max);
+      const label = clean(c.label, 40);
       const highlight = kind === 'whyBecause' ? '' : (label.includes(clean(c.highlight, 20)) ? clean(c.highlight, 20) : '');
       const main = slot(label, highlight, clean(c.subject, kind === 'whyBecause' ? 420 : 200));
       const id = main.id || uuidv4().slice(0, 8);
       delete main.b;
       if (kind !== 'whyBecause') return { ...main, id };
-      const b = slot(clean(c.because.label, 70), '', clean(c.because.subject, 420));
+      const b = slot(clean(c.because.label, 40), '', clean(c.because.subject, 420));
       delete b.id; delete b.b;
       return { ...main, id, b };
     }),
   })).filter(p => p.cards.length);
   for (const p of pages) { p.cards = p.cards.slice(0, Math.max(0, MAX_CARDS - count)); count += p.cards.length; }
   const kept = pages.filter(p => p.cards.length);
+  // למה-כי: no titles, so all the situations are one stream (the sheets fill up perPage cards at a time)
+  if (kind === 'whyBecause' && kept.length > 1) kept.splice(0, kept.length, { ...kept[0], cards: kept.flatMap(p => p.cards) });
   if (!kept.length) throw new CardsError(400, 'לא הצלחתי להבין אילו כרטיסים ליצור. נסי לפרט קצת יותר.');
   return {
     title: clean(plan.title, 60) || (kind === 'whyBecause' ? 'כרטיסיות למה-כי' : 'כרטיסיות'),
     note: clean(plan.note, 300),
-    kind, style, perPage, labels: plan.labels !== false, pages: kept,
+    kind, style, perPage, labels: kind === 'whyBecause' ? false : plan.labels !== false, pages: kept, // למה-כי cards are pictures only
   };
 }
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v instanceof Date ? v.toISOString() : v || null);
 
+// a למה-כי set from before the square picture cards may say 1 or 4 cards a page: 1 -> 2, 4 -> 6
+const perPageOf = (d) => (d.kind === 'whyBecause' && !PAIR_PER_PAGE.includes(d.perPage) ? (d.perPage === 1 ? 2 : 6) : d.perPage);
+
 function serialize(id, d) {
   return {
-    id, request: d.request || '', kind: d.kind || 'cards', title: d.title, note: d.note || '', style: d.style, perPage: d.perPage,
-    labels: d.labels !== false, cutLine: d.cutLine !== false, usd: d.usd || 0, createdAt: toIso(d.createdAt), updatedAt: toIso(d.updatedAt),
+    id, request: d.request || '', kind: d.kind || 'cards', title: d.title, note: d.note || '', style: d.style, perPage: perPageOf(d),
+    labels: d.kind === 'whyBecause' ? false : d.labels !== false, cutLine: d.cutLine !== false, usd: d.usd || 0, createdAt: toIso(d.createdAt), updatedAt: toIso(d.updatedAt),
     pages: d.pages.map(p => ({
-      id: p.id, title: p.title, accent: p.accent,
+      id: p.id, title: d.kind === 'whyBecause' ? '' : p.title, accent: p.accent,
       cards: p.cards.map(c => ({
         id: c.id, label: c.label, highlight: c.highlight, subject: c.subject, status: c.status, imageId: c.imageId || null,
         ...(c.b ? { b: { label: c.b.label, subject: c.b.subject, status: c.b.status, imageId: c.b.imageId || null } } : {}),
@@ -355,7 +366,7 @@ async function updateCard(req, id, cardId, body) {
     d.pages = d.pages.map(p => ({ ...p, cards: p.cards.filter(x => x.id !== cardId) })).filter(p => p.cards.length);
     if (!d.pages.length) throw new CardsError(400, 'זה הכרטיס האחרון בסט');
   } else {
-    if (body.label !== undefined) c.label = clean(body.label, card.b ? 70 : 40) || c.label;
+    if (body.label !== undefined) c.label = clean(body.label, 40) || c.label;
     if (body.highlight !== undefined) c.highlight = c.label.includes(clean(body.highlight, 20)) ? clean(body.highlight, 20) : '';
     if (body.redo) {
       const hint = clean(body.hint, 300);

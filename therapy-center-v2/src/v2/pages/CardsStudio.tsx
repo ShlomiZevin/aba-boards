@@ -21,7 +21,8 @@ const STYLES: { id: CardStyle; label: string; hint: string }[] = [
   { id: 'line', label: 'לצביעה', hint: 'קווים בשחור לבן' },
 ];
 const PER_PAGE = [1, 2, 4, 6, 8, 9, 10, 12];
-const PAIR_PER_PAGE = [1, 2, 4, 6];
+const PAIR_PER_PAGE = [2, 6, 8]; // למה-כי: square picture cards a page; each situation is a למה card and a כי card side by side
+const PAIR_GRID: Record<number, [number, number]> = { 2: [1, 2], 6: [2, 3], 8: [2, 4] };
 const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [1, 2], 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 10: [2, 5], 12: [3, 4] };
 const EXAMPLES = [
   'כרטיסי צבעים: אדום, כחול, צהוב, ירוק, ורוד. 10 חפצים לכל צבע',
@@ -282,16 +283,10 @@ function SetView({ id }: { id: string }) {
             ))}
           </div>
         </div>
-        <label className="cs-row cs-switch">
+        {!pair && <label className="cs-row cs-switch">
           <input type="checkbox" checked={set.labels} disabled={!!busy} onChange={e => apply('labels', () => cardsApi.update(id, { labels: e.target.checked }))} />
-          <span>{pair ? 'מילים בכל חצי' : 'מילים מתחת לתמונה'}</span>
-        </label>
-        {pair && (
-          <label className="cs-row cs-switch">
-            <input type="checkbox" checked={set.cutLine} disabled={!!busy} onChange={e => apply('cut', () => cardsApi.update(id, { cutLine: e.target.checked }))} />
-            <span>קו גזירה באמצע (למשחק התאמה)</span>
-          </label>
-        )}
+          <span>מילים מתחת לתמונה</span>
+        </label>}
         <div className="cs-change">
           <textarea className="cs-text" rows={2} value={change} disabled={!!busy} onChange={e => setChange(e.target.value)}
             placeholder="לשנות משהו? למשל: תוסיפי סגול, במקום בקבוק כוס, כרטיסים גדולים יותר" />
@@ -307,7 +302,7 @@ function SetView({ id }: { id: string }) {
       </section>
 
       <div className="cs-preview">
-        {set.pages.map(p => <PageSheets key={p.id} page={p} set={set} onCard={setOpenCard} />)}
+        {sheetPages(set).map(p => <PageSheets key={p.id} page={p} set={set} onCard={setOpenCard} />)}
       </div>
 
       <div className="cs-foot">
@@ -327,27 +322,41 @@ function SetView({ id }: { id: string }) {
       )}
 
       {/* full size, off screen: the source of the saved pictures */}
-      {createPortal(<div className="cs-export" ref={exportRef} aria-hidden="true">{set.pages.map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
-      {createPortal(<div className="cs-print-root">{set.pages.map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
+      {createPortal(<div className="cs-export" ref={exportRef} aria-hidden="true">{sheetPages(set).map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
+      {createPortal(<div className="cs-print-root">{sheetPages(set).map(p => <PageSheets key={p.id} page={p} set={set} print />)}</div>, document.body)}
     </div>
   );
 }
 
+// A למה-כי set has no page titles, so all its situations run on as one stream and every sheet is full.
+function sheetPages(set: CardSet): CardPage[] {
+  if (set.kind !== 'whyBecause' || set.pages.length < 2) return set.pages;
+  return [{ ...set.pages[0], cards: set.pages.flatMap(p => p.cards) }];
+}
+
 // One page of the plan may need several A4 sheets (perPage at a time).
+// A למה-כי situation takes two cards: its למה card, and its כי card beside it (RTL: למה on the right).
 function PageSheets({ page, set, onCard, print }: { page: CardPage; set: CardSet; onCard?: (id: string) => void; print?: boolean }) {
+  const pair = set.kind === 'whyBecause';
+  const per = pair ? Math.max(1, Math.floor(set.perPage / 2)) : set.perPage;
   const chunks = useMemo(() => {
     const out: CardItem[][] = [];
-    for (let i = 0; i < page.cards.length; i += set.perPage) out.push(page.cards.slice(i, i + set.perPage));
+    for (let i = 0; i < page.cards.length; i += per) out.push(page.cards.slice(i, i + per));
     return out;
-  }, [page.cards, set.perPage]);
-  const [cols, rows] = GRID[set.perPage] || [2, 5];
+  }, [page.cards, per]);
+  const [cols, rows] = (pair ? PAIR_GRID[set.perPage] : GRID[set.perPage]) || [2, 5];
   return (
     <>
       {chunks.map((chunk, i) => (
-        <div key={i} className={`cs-sheet n${set.perPage} ${set.kind === 'whyBecause' ? 'is-pair' : ''} ${set.cutLine ? 'has-cut' : ''} ${print ? '' : 'is-screen'}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: cols, ['--rows' as string]: rows }}>
-          {page.title && <div className="cs-sheet-title"><i />{page.title}</div>}
+        <div key={i} className={`cs-sheet n${set.perPage} ${pair ? 'is-pair' : ''} ${print ? '' : 'is-screen'}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: cols, ['--rows' as string]: rows }}>
+          {!pair && page.title && <div className="cs-sheet-title"><i />{page.title}</div>}
           <div className="cs-grid">
-            {chunk.map(c => <Card key={c.id} card={c} labels={set.labels} onClick={onCard ? () => onCard(c.id) : undefined} />)}
+            {pair
+              ? chunk.flatMap(c => [
+                  <SideCard key={c.id + 'a'} slot={c} onClick={onCard ? () => onCard(c.id) : undefined} />,
+                  <SideCard key={c.id + 'b'} slot={c.b!} onClick={onCard ? () => onCard(c.id) : undefined} />,
+                ])
+              : chunk.map(c => <Card key={c.id} card={c} labels={set.labels} onClick={onCard ? () => onCard(c.id) : undefined} />)}
           </div>
         </div>
       ))}
@@ -373,31 +382,19 @@ function Pic({ slot, alt }: { slot: CardItem | CardHalf; alt: string }) {
   );
 }
 
-// "למה" / "כי" in the accent colour, the rest plain
-function PairLabel({ text }: { text: string }) {
-  const m = /^(למה|כי)(\s)/.exec(text);
-  if (!m) return <>{text}</>;
-  return <><span className="cs-hl">{m[1]}</span>{text.slice(m[1].length)}</>;
+// one card of a למה-כי situation: the למה card or the כי card, a square picture and no words (she asks them aloud)
+function SideCard({ slot, onClick }: { slot: CardItem | CardHalf; onClick?: () => void }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag type={onClick ? 'button' : undefined} className="cs-card cs-side" onClick={onClick}>
+      <Pic slot={slot} alt={slot.label} />
+    </Tag>
+  );
 }
 
 function Card({ card, labels, onClick }: { card: CardItem; labels: boolean; onClick?: () => void }) {
-  const url = useImage(!card.b && card.status === 'done' ? card.imageId : null);
+  const url = useImage(card.status === 'done' ? card.imageId : null);
   const Tag = onClick ? 'button' : 'div';
-  if (card.b) {
-    return (
-      <Tag type={onClick ? 'button' : undefined} className={`cs-card cs-pair ${labels ? '' : 'no-label'}`} onClick={onClick}>
-        <span className="cs-half">
-          <Pic slot={card} alt={card.label} />
-          {labels && <span className="cs-label"><PairLabel text={card.label} /></span>}
-        </span>
-        <span className="cs-cut" aria-hidden="true" />
-        <span className="cs-half">
-          <Pic slot={card.b} alt={card.b.label} />
-          {labels && <span className="cs-label"><PairLabel text={card.b.label} /></span>}
-        </span>
-      </Tag>
-    );
-  }
   return (
     <Tag type={onClick ? 'button' : undefined} className={`cs-card ${labels ? '' : 'no-label'}`} onClick={onClick}>
       <span className="cs-pic">
@@ -466,46 +463,31 @@ function OneSheet({ card, page, set, busy, onClose, onSave }: {
   );
 }
 
-// a למה-כי card: the words of each half, and each half's picture again
-function PairSheet({ card, page, set, busy, onClose, onSave }: {
+// a למה-כי situation: its two pictures (no words on them), each can be drawn again
+function PairSheet({ card, page, busy, onClose, onSave }: {
   card: CardItem; page: CardPage; set: CardSet; busy: boolean; onClose: () => void;
   onSave: (patch: { half?: 'b'; label?: string; redo?: boolean; hint?: string; remove?: boolean }) => void;
 }) {
-  const b = card.b!;
-  const [why, setWhy] = useState(card.label);
-  const [because, setBecause] = useState(b.label);
   const [hint, setHint] = useState('');
   const [half, setHalf] = useState<'a' | 'b'>('a');
-  const preview: CardItem = { ...card, label: why.trim() || card.label, b: { ...b, label: because.trim() || b.label } };
-  const save = async () => {
-    if (why.trim() && why.trim() !== card.label) await onSave({ label: why.trim() });
-    if (because.trim() && because.trim() !== b.label) onSave({ half: 'b', label: because.trim() });
-  };
-  const dirty = why.trim() !== card.label || because.trim() !== b.label;
 
   return (
-    <div className="cs-modal" role="dialog" aria-modal="true" aria-label="עריכת כרטיס למה-כי" onClick={onClose}>
+    <div className="cs-modal" role="dialog" aria-modal="true" aria-label="עריכת כרטיסי למה-כי" onClick={onClose}>
       <div className="cs-modal-box nb-card" onClick={e => e.stopPropagation()}>
         <button type="button" className="cs-x" onClick={onClose} aria-label="סגירה"><Icon name="close" size={20} /></button>
-        <div className={`cs-sheet n1 is-pair cs-one ${set.cutLine ? 'has-cut' : ''}`} style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent), ['--cols' as string]: 1, ['--rows' as string]: 1 }}>
-          <div className="cs-grid"><Card card={preview} labels={set.labels} /></div>
+        <div className="cs-sheet is-pair cs-one" style={{ ['--accent' as string]: page.accent, ['--accent-text' as string]: textColor(page.accent) }}>
+          <div className="cs-grid">
+            <SideCard slot={card} />
+            <SideCard slot={card.b!} />
+          </div>
         </div>
-
-        <label className="cs-field">
-          <span className="st-label">למה (התוצאה)</span>
-          <input value={why} onChange={e => setWhy(e.target.value)} maxLength={70} />
-        </label>
-        <label className="cs-field">
-          <span className="st-label">כי (הסיבה)</span>
-          <input value={because} onChange={e => setBecause(e.target.value)} maxLength={70} />
-        </label>
-        {dirty && <button type="button" className="nb-btn block" disabled={busy} onClick={save}>שמירה</button>}
+        <p className="cs-pair-words"><b>{card.label}</b> · {card.b!.label}</p>
 
         <div className="cs-redo">
           <span className="st-label">תמונה אחרת</span>
           <div className="cs-chips">
-            <button type="button" className={`cs-chip ${half === 'a' ? 'is-on' : ''}`} onClick={() => setHalf('a')}>של הלמה</button>
-            <button type="button" className={`cs-chip ${half === 'b' ? 'is-on' : ''}`} onClick={() => setHalf('b')}>של הכי</button>
+            <button type="button" className={`cs-chip ${half === 'a' ? 'is-on' : ''}`} onClick={() => setHalf('a')}>של הלמה (התוצאה)</button>
+            <button type="button" className={`cs-chip ${half === 'b' ? 'is-on' : ''}`} onClick={() => setHalf('b')}>של הכי (הסיבה)</button>
           </div>
           <input value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="אפשר להגיד איך, למשל: הילד יושב על הרצפה" />
           <button type="button" className="nb-btn-ghost" disabled={busy} onClick={() => onSave({ ...(half === 'b' ? { half: 'b' as const } : {}), redo: true, hint: hint.trim() })}>
