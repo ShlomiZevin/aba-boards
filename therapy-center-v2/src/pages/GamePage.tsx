@@ -8,6 +8,7 @@ import { useTherapistLinks } from '../hooks/useTherapistLinks';
 import { useTherapist } from '../contexts/TherapistContext';
 import LegoTower from '../games/LegoTower';
 import ShowerSteps from '../games/ShowerSteps';
+import BalloonHands from '../games/BalloonHands';
 import ChallengeRoom from '../games/challenge-room/ChallengeRoom';
 import ChallengeRoom3D from '../games/challenge-room-3d';
 import { BackToBase, CountThenTouch } from '../games/challenge-room/OneChallenge';
@@ -28,6 +29,7 @@ const GAME_COMPONENTS: Record<string, ComponentType<GameComponentProps>> = {
   'challenge-room-3d': ChallengeRoom3D,
   'back-to-base': BackToBase,
   'count-then-touch': CountThenTouch,
+  'balloon-hands': BalloonHands,
 };
 
 /**

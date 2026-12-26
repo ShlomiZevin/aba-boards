@@ -12,6 +12,8 @@ html.nb .gr-card { display: flex; flex-direction: column; gap: 12px; padding: 16
 html.nb .gr-card:not(.is-on) .gr-ico { filter: grayscale(.5); opacity: .8; }
 html.nb .gr-play-area { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
 html.nb .gr-ico { width: 64px; height: 64px; border-radius: 20px; background: var(--tone, var(--m-lilac)); display: grid; place-items: center; font-size: 36px; line-height: 1; }
+html.nb .gr-cover { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 16px; display: block; }
+html.nb .gr-card:not(.is-on) .gr-cover { filter: grayscale(.5); opacity: .85; }
 html.nb .gr-play-area b { font-family: var(--f-display); font-weight: 400; font-size: 21px; color: var(--ink); }
 html.nb .gr-desc { font-size: 13.5px; color: var(--ink-2); line-height: 1.45; }
 html.nb .gr-actions { margin-top: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

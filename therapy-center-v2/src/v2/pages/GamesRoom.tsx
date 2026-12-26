@@ -93,7 +93,9 @@ export default function GamesRoom() {
             return (
               <li key={g.id} className={`nb-card gr-card tone-${TONES[i % TONES.length]}${on ? ' is-on' : ''}`}>
                 <Link to={gameUrl(g.id)} className="gr-play-area">
-                  <span className="gr-ico" aria-hidden>{g.icon}</span>
+                  {g.cover
+                    ? <img className="gr-cover" src={g.cover} alt="" loading="lazy" />
+                    : <span className="gr-ico" aria-hidden>{g.icon}</span>}
                   <b>{g.name}</b>
                   <span className="gr-desc">{g.description}</span>
                 </Link>

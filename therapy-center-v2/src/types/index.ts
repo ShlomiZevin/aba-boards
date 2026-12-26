@@ -601,6 +601,8 @@ export interface GameDefinition {
   settings: GameSetting[];
   /** a full-screen game's own background colour, shown while it loads (no flash of the app) */
   bg?: string;
+  /** painted card art for the games room (4:3); the emoji icon is used when there is none */
+  cover?: string;
 }
 
 /** The contract every game component implements. */

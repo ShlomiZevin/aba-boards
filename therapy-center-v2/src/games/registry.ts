@@ -13,6 +13,7 @@
  * from this list.
  */
 import type { GameDefinition, GameConfigValues, KidGameEntry } from '../types';
+import balloonHandsCover from './balloon-hands/art/cover.webp';
 
 export const GAMES: GameDefinition[] = [
   {
@@ -128,7 +129,32 @@ export const GAMES: GameDefinition[] = [
       { key: 'voice', type: 'checkbox', label: 'הוראות בקול', default: true },
     ],
   },
-
+  {
+    id: 'balloon-hands',
+    name: 'ימין ושמאל',
+    bg: '#cfe6f6',
+    icon: '🎈',
+    cover: balloonHandsCover,
+    description: 'משחק תנועה מול המצלמה: דובי מחקה את הילד כמו מראה. עולה בלון, מרימים את היד הנכונה - והבלון מתפוצץ. לומדים ימין ושמאל. המצלמה עובדת רק במכשיר, שום דבר לא נשמר ולא נשלח.',
+    settings: [
+      { key: 'balloons', type: 'number', label: 'כמה בלונים בסבב', min: 4, max: 12, default: 8 },
+      {
+        key: 'level',
+        type: 'select',
+        label: 'רמה (כמה רמזים)',
+        default: 'auto',
+        options: [
+          { value: 'auto', label: 'אוטומטי - עולה לבד אחרי 2 סבבים מוצלחים ברצף' },
+          { value: '1', label: '1 - בלון בצד היד, אור בצד וצמיד כוכב על יד ימין' },
+          { value: '2', label: '2 - בלון באמצע, צמיד כוכב על יד ימין' },
+          { value: '3', label: '3 - רק מילים' },
+        ],
+      },
+      { key: 'showCamera', type: 'checkbox', label: 'להציג למבוגר את תמונת המצלמה בפינה בזמן המשחק', default: false },
+      { key: 'voice', type: 'checkbox', label: 'הוראות בקול', default: true },
+      { key: 'sound', type: 'checkbox', label: 'צלילים', default: true },
+    ],
+  },
 ];
 
 /**
