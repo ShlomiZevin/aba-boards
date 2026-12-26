@@ -41,7 +41,7 @@ export default function GamePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const links = useTherapistLinks();
-  const { isParentView } = useTherapist();
+  const { isParentView, isTherapistView } = useTherapist();
 
   const def = gameId ? getGame(gameId) : undefined;
   const Component = gameId ? GAME_COMPONENTS[gameId] : undefined;
@@ -100,7 +100,7 @@ export default function GamePage() {
     if (kidId) navigate(links.kidDetail(kidId));
   }, [navigate, links, kidId]);
 
-  if (!def || !Component) {
+  if (!def || !Component || (def.adminOnly && (isParentView || isTherapistView))) {
     return <div className="empty-state"><p>המשחק לא נמצא.</p></div>;
   }
   if (kidQuery.isLoading || stateQuery.isLoading) {

@@ -135,6 +135,7 @@ export const GAMES: GameDefinition[] = [
     bg: '#cfe6f6',
     icon: '🎈',
     cover: balloonHandsCover,
+    adminOnly: true,
     description: 'משחק תנועה מול המצלמה: דובי מחקה את הילד כמו מראה. עולה בלון, מרימים את היד הנכונה - והבלון מתפוצץ. לומדים ימין ושמאל. המצלמה עובדת רק במכשיר, שום דבר לא נשמר ולא נשלח.',
     settings: [
       { key: 'balloons', type: 'number', label: 'כמה בלונים בסבב', min: 4, max: 12, default: 8 },

@@ -109,3 +109,13 @@ extra, because the players are young children in ABA therapy. Add a principle he
 - **A delayed voice line must be cancelled when the child acts**: a question said 350 ms after a screen opens cut off
   the explanation the child had already asked for, and the demo never started. Keep such timers in a ref; clear them on
   every button that starts something.
+
+## Learnt on balloon-hands (2026-12-26, the first camera game)
+- **Motion = MediaPipe Pose Landmarker lite, on the device**: self-hosted in `public/pose/`, dynamic import, front camera
+  320x240 @15fps, a check every ~80 ms, camera stopped when the page hides. The body model knows which wrist is whose -
+  more reliable for "which hand" than a hand-only model (palm/back confusion). Show it as a MIRROR (x flipped): the
+  child's right hand on the screen's right. Always offer a touch fallback (camera refused / no camera).
+- **Test the real model, not only the fake hook**: Edge `--use-fake-device-for-media-stream
+  --use-file-for-fake-video-capture=x.y4m` with a generated photo of a person raising one hand (and its hflip).
+- **A puppet from cut-outs**: body without arms + one arm piece (rotate around the shoulder; the other side = scaleX(-1)
+  around the same pivot), measure pivots on a grid view of the cut pieces.

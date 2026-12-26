@@ -18,7 +18,7 @@ const TONES = ['lilac', 'peach', 'mint', 'sky', 'yellow', 'pink'];
 export default function GamesRoom() {
   const { kidId } = useParams<{ kidId: string }>();
   const links = useTherapistLinks();
-  const { isParentView } = useTherapist();
+  const { isParentView, isTherapistView } = useTherapist();
   const qc = useQueryClient();
   const canEdit = !isParentView;
 
@@ -59,7 +59,8 @@ export default function GamesRoom() {
   if (kidQuery.isLoading) return <div className="empty-state"><p>טוען…</p></div>;
   if (!kid) return <div className="empty-state"><p>הילד לא נמצא.</p></div>;
 
-  const shown = (canEdit ? GAMES : GAMES.filter((g) => isOn(g.id)))
+  const allowed = GAMES.filter((g) => !g.adminOnly || (!isParentView && !isTherapistView));
+  const shown = (canEdit ? allowed : allowed.filter((g) => isOn(g.id)))
     .slice()
     .sort((a, b) => Number(isOn(b.id)) - Number(isOn(a.id)));
   const gameUrl = (id: string) => `${links.kidDetail(kid.id)}/game/${id}`;
