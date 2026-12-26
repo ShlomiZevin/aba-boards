@@ -33,6 +33,7 @@ export class PoseEye {
   private lm: Landmarker | null = null;
   private lastCheck = 0;
   private lastVideoTime = -1;
+  private lastPlay = 0;
   private stopped = false;
   /** the latest body (null = nobody seen in the last reading) */
   body: Body | null = null;
@@ -60,6 +61,7 @@ export class PoseEye {
     const model = this.lm ? Promise.resolve(this.lm) : loadModel();
     const [stream, lm] = await Promise.all([camera, model]);
     if (this.stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
+    this.stream?.getTracks().forEach((t) => t.stop()); // a second start never leaves a camera running
     this.stream = stream;
     this.lm = lm;
     this.video.srcObject = stream;
@@ -71,6 +73,9 @@ export class PoseEye {
     if (!this.lm || !this.stream || document.hidden) return;
     if (now - this.lastCheck < CHECK_EVERY_MS) return;
     const v = this.video;
+    // never blind: a stopped video is started again, and an old reading is not trusted
+    if (this.body && now - this.seenAt > 1500) this.body = null;
+    if (v.paused && now - this.lastPlay > 500) { this.lastPlay = now; v.play().catch(() => {}); }
     if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
     this.lastCheck = now;
     this.lastVideoTime = v.currentTime;

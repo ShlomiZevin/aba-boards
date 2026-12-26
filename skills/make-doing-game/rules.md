@@ -119,3 +119,6 @@ extra, because the players are young children in ABA therapy. Add a principle he
   --use-file-for-fake-video-capture=x.y4m` with a generated photo of a person raising one hand (and its hflip).
 - **A puppet from cut-outs**: body without arms + one arm piece (rotate around the shoulder; the other side = scaleX(-1)
   around the same pivot), measure pivots on a grid view of the cut pieces.
+- **A camera <video> must stay in the page**: taken out of the DOM it is paused by the browser and the game goes blind on its
+  last frame (balloon-hands went live like that, 2026-12-26). Keep it mounted and hide it; a guard replays a paused video.
+  Test a WHOLE round with a MOVING fake camera (`game-assets/balloon-hands/tests/round.cjs`), never only the first detection.

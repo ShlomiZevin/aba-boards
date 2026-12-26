@@ -603,7 +603,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         )}
 
         {/* the camera, for the adult */}
-        {showCamBox && cam !== 'fail' && <div ref={camBox} className={`bh-cam${phase === 'find' ? ' is-big' : ''}`} />}
+        {/* always mounted: a <video> taken out of the page is paused by the browser, and the game goes blind */}
+        <div ref={camBox} className={`bh-cam${phase === 'find' ? ' is-big' : ''}${showCamBox && cam !== 'fail' ? '' : ' is-hidden'}`} />
 
         {/* ------------------- screens ------------------- */}
         {phase === 'start' && (

@@ -80,6 +80,7 @@ body.bh-open { overflow: hidden; }
 .bh-cam { position: absolute; z-index: 15; overflow: hidden; border-radius: 50%; border: 4px solid #fff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, .2); background: #dde; width: 22%; aspect-ratio: 1; left: 3%; bottom: 11%; }
 .bh-cam.is-big { width: 46%; left: 27%; bottom: auto; top: 17%; }
+.bh-cam.is-hidden { width: 2px; border: 0; opacity: 0; box-shadow: none; pointer-events: none; }
 .bh-cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 
 /* screens */
