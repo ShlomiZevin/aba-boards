@@ -100,7 +100,7 @@ export default function GamePage() {
     if (kidId) navigate(links.kidDetail(kidId));
   }, [navigate, links, kidId]);
 
-  if (!def || !Component || (def.adminOnly && (isParentView || isTherapistView))) {
+  if (!def || !Component || (def.hideFromTherapists && isTherapistView)) {
     return <div className="empty-state"><p>המשחק לא נמצא.</p></div>;
   }
   if (kidQuery.isLoading || stateQuery.isLoading) {

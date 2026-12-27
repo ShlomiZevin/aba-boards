@@ -161,6 +161,80 @@ export function legLift(b: Body | null): { right: number; left: number; seen: bo
   return { right: Math.max(0, d), left: Math.max(0, -d), seen };
 }
 
+const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+
+/**
+ * A step or a jump to the side, measured from where the child stood when the balloon came up.
+ * Everything is in body lengths (shoulder to hip), so it is the same for a small and a big child,
+ * near or far. A step counts only when the second foot has followed: hips AND both feet have moved.
+ */
+export class SideMove {
+  private hist: { t: number; x: number; hy: number; r: Pt; l: Pt; size: number }[] = [];
+  private last: Body | null = null;
+  private base: { x: number; hy: number; rx: number; lx: number; ry: number; ly: number; size: number } | null = null;
+  private startT = 0;
+  private gap = 0;
+  /** both feet left the floor since the base was set */
+  jumped = false;
+  /** 1 = a whole step's distance, per side */
+  right = 0;
+  left = 0;
+  /** how far the body itself has gone (0..1 of the way), before the second foot follows; + = right */
+  lean = 0;
+
+  update(b: Body | null, t: number) {
+    if (!b || (b === this.last && t - (this.hist[this.hist.length - 1]?.t ?? -9) < 0.08)) return;
+    this.last = b;
+    const k = b.aspect;
+    const size = Math.max(0.05, (b.rh.y + b.lh.y - b.rs.y - b.ls.y) / 2);
+    // a foot the camera lost is taken to be under its hip
+    const foot = (a: Pt, h: Pt): Pt => (a.v > 0.4 ? { ...a, x: a.x * k } : { x: h.x * k, y: a.y, v: 0 });
+    const now = { t, x: ((b.rh.x + b.lh.x) / 2) * k, hy: (b.rh.y + b.lh.y) / 2, r: foot(b.ra, b.rh), l: foot(b.la, b.lh), size };
+    this.hist.push(now);
+    while (this.hist.length > 2 && t - this.hist[0].t > 0.6) this.hist.shift();
+    const o = this.base;
+    if (!o) return;
+    const d = [now.x - o.x, now.r.x - o.rx, now.l.x - o.lx].map((v) => v / o.size);
+    this.right = Math.max(0, Math.min(...d)) / 0.4;
+    this.left = Math.max(0, -Math.max(...d)) / 0.4;
+    this.lean = Math.max(-1, Math.min(1, d[0] / 0.6));
+    // in the air: the hips and the lower foot are both higher than they stood
+    const feetUp = Math.min(now.r.v ? o.ry - now.r.y : 0, now.l.v ? o.ly - now.l.y : 0) / o.size;
+    if ((o.hy - now.hy) / o.size > 0.1 && feetUp > 0.05) this.jumped = true;
+    // a hop between two camera pictures: all the way over at once, the feet never apart
+    if (Math.abs(d[0]) < 0.12) { this.startT = t; this.gap = 0; }
+    else this.gap = Math.max(this.gap, Math.abs(d[1] - d[2]));
+    if (Math.max(this.right, this.left) >= 1 && t - this.startT < 0.2 && this.gap < 0.25) this.jumped = true;
+  }
+
+  /** The child has been standing in one place for a moment. */
+  get still() {
+    const h = this.hist;
+    if (h.length < 3 || h[h.length - 1].t - h[0].t < 0.35) return false;
+    const span = (f: (p: (typeof h)[number]) => number) => { const v = h.map(f); return (Math.max(...v) - Math.min(...v)) / h[0].size; };
+    return span((p) => p.x) < 0.16 && span((p) => p.r.x) < 0.25 && span((p) => p.l.x) < 0.25 && span((p) => p.hy) < 0.16;
+  }
+
+  /** where the child stands: across the picture (0..1 of its height x aspect) and the body's length */
+  get place() {
+    const h = this.hist;
+    return h.length ? { x: mean(h.map((p) => p.x)), size: mean(h.map((p) => p.size)) } : null;
+  }
+
+  /** From here on, moves are measured from where the child stands now. */
+  setBase() {
+    const h = this.hist;
+    this.clear();
+    if (!h.length) return;
+    this.base = {
+      x: mean(h.map((p) => p.x)), hy: mean(h.map((p) => p.hy)), size: mean(h.map((p) => p.size)),
+      rx: mean(h.map((p) => p.r.x)), lx: mean(h.map((p) => p.l.x)), ry: mean(h.map((p) => p.r.y)), ly: mean(h.map((p) => p.l.y)),
+    };
+  }
+
+  clear() { this.base = null; this.jumped = false; this.right = 0; this.left = 0; this.lean = 0; this.gap = 0; }
+}
+
 /** The angle of an arm for the puppet: 0 = straight up, +90deg = out to the screen's right. */
 export function armAngle(b: Body, side: 'right' | 'left'): number | null {
   const s = side === 'right' ? b.rs : b.ls;

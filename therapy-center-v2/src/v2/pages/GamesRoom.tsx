@@ -59,7 +59,7 @@ export default function GamesRoom() {
   if (kidQuery.isLoading) return <div className="empty-state"><p>טוען…</p></div>;
   if (!kid) return <div className="empty-state"><p>הילד לא נמצא.</p></div>;
 
-  const allowed = GAMES.filter((g) => !g.adminOnly || (!isParentView && !isTherapistView));
+  const allowed = GAMES.filter((g) => !g.hideFromTherapists || !isTherapistView);
   const shown = (canEdit ? allowed : allowed.filter((g) => isOn(g.id)))
     .slice()
     .sort((a, b) => Number(isOn(b.id)) - Number(isOn(a.id)));

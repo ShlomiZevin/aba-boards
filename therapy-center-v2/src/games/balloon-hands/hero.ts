@@ -8,17 +8,24 @@
 import film from './hero-film.json';
 
 export type Side = 'right' | 'left';
-/** what moves: a hand or a foot, never both */
-export type Limb = 'hand' | 'foot';
+/** what the child does: raises a hand or a foot, or goes to the side in a step or a jump. One at a time. */
+export type Limb = 'hand' | 'foot' | 'step' | 'jump';
+const LIMBS: Limb[] = ['hand', 'foot', 'step', 'jump'];
+export const goesAside = (l: Limb) => l === 'step' || l === 'jump';
 type P = [number, number];
-interface Clip { n: number; raise: number; wrist: P[]; up: P; fist: P; ang: number[] }
+interface Clip { n: number; raise: number; wrist: P[]; up: P; fist: P; ang: number[];
+  /** step / jump: `wrist` + `ang` follow his RIGHT wrist (the gold band), pictures a second */
+  fps?: number }
 const FILM = film as unknown as Record<string, Clip>;
 const IDLE = (film as unknown as { idle: Record<string, P> }).idle;
-const clipKey = (limb: Limb, side: Side) => (limb === 'foot' ? `foot-${side}` : side);
-/** the fist / the boot when it is fully up */
+const clipKey = (limb: Limb, side: Side) => (limb === 'hand' ? side : `${limb}-${side}`);
+const limbOf = (file: string): Limb => LIMBS.find((l) => file.includes(l)) ?? 'hand';
+/** the fist / the boot when it is fully up; the top of his head after a step or a jump */
 export const TIP: Record<Limb, Record<Side, P>> = {
   hand: { right: FILM.right.fist, left: FILM.left.fist },
   foot: { right: FILM['foot-right'].fist, left: FILM['foot-left'].fist },
+  step: { right: FILM['step-right'].fist, left: FILM['step-left'].fist },
+  jump: { right: FILM['jump-right'].fist, left: FILM['jump-left'].fist },
 };
 
 const URLS: Record<string, string> = {};
@@ -45,24 +52,20 @@ export class HeroFilm {
   /** Resolves when the first picture can be shown; the motion keeps loading behind it. */
   async load() { await this.get('idle'); }
 
-  /** Loads the hands' or the feet's motion, once - only what this round uses (phones have little memory). */
-  need(limb: Limb) {
-    if (this.asked[limb]) return;
-    this.asked[limb] = true;
-    Object.keys(URLS).filter((k) => k !== 'idle' && k.includes('foot') === (limb === 'foot')).forEach((k) => void this.get(k));
-  }
-
-  /** Lets go of a motion this round does not use. */
-  drop(limb: Limb) {
-    if (!this.asked[limb]) return;
-    this.asked[limb] = false;
-    Object.keys(this.img).filter((k) => k !== 'idle' && k.includes('foot') === (limb === 'foot')).forEach((k) => { delete this.img[k]; });
+  /** Keeps exactly these motions in memory: loads what is missing, lets go of the rest (phones have little memory). */
+  keep(limbs: Limb[]) {
+    LIMBS.forEach((limb) => {
+      const on = limbs.includes(limb);
+      if (on === !!this.asked[limb]) return;
+      this.asked[limb] = on;
+      Object.keys(URLS).filter((k) => k !== 'idle' && limbOf(k) === limb).forEach((k) => { if (on) void this.get(k); else delete this.img[k]; });
+    });
   }
 
   private get(k: string) {
     const i = new Image();
     i.src = URLS[k];
-    return i.decode().then(() => { this.img[k] = i; this.drawn = ''; }).catch(() => {});
+    return i.decode().then(() => { if (k === 'idle' || this.asked[limbOf(k)]) { this.img[k] = i; this.drawn = ''; } }).catch(() => {});
   }
 
   /** `lift` per side, 0..1; 2 = fully up. */
@@ -75,12 +78,15 @@ export class HeroFilm {
     const l = lift[this.side];
     // the other hand is the one that is up now: bring this one down first
     const target = l < 0.05 || (lift[other] >= 2 && l < 2) ? 0 : l >= 2 ? c.n + 1 : l * c.raise * 0.72;
-    if (this.pos < target) this.pos = Math.min(target, this.pos + dt * (this.pos < c.raise ? 46 : 14));
+    if (c.fps) { // a step or a jump plays at its own speed, and back again
+      this.pos = this.pos < target ? Math.min(target, this.pos + dt * c.fps) : Math.max(target, this.pos - dt * c.fps * 1.4);
+    } else if (this.pos < target) this.pos = Math.min(target, this.pos + dt * (this.pos < c.raise ? 46 : 14));
     else if (this.pos > target) this.pos = Math.max(target, this.pos - dt * (this.pos > c.raise ? 90 : 46));
   }
 
   /** Where a wrist / an ankle is now (0..1 of the picture) and how a band around it is turned (degrees). */
   joint(limb: Limb, side: Side): { p: P; deg: number } {
+    if (goesAside(limb)) return { p: [TIP[limb][side][0], 0.8], deg: 0 }; // where his boots land
     if (limb === 'foot') {
       const s = side === 'right' ? 1 : -1;
       const k = clipKey('foot', side), f = FILM[k], j = Math.round(this.pos);
@@ -93,6 +99,14 @@ export class HeroFilm {
     const c = FILM[side];
     if (i > c.n) return { p: c.up, deg: sign * 6 };
     return { p: c.wrist[i - 1], deg: sign * c.ang[i - 1] };
+  }
+
+  /** The gold band: always on his own right side - the ankle in a foot turn, else the wrist. */
+  band(limb: Limb): { p: P; deg: number } {
+    if (!goesAside(limb)) return this.joint(limb, 'right');
+    const c = FILM[clipKey(this.limb, this.side)], i = Math.round(this.pos);
+    if (this.limb !== limb || i <= 0) return { p: IDLE.right, deg: -172 };
+    return i > c.n ? { p: c.up, deg: -172 } : { p: c.wrist[i - 1], deg: -c.ang[i - 1] };
   }
 
   get info() { return { limb: this.limb, side: this.side, pos: +this.pos.toFixed(1), n: FILM[clipKey(this.limb, this.side)].n, loaded: Object.keys(this.img).length, all: Object.keys(URLS).length }; }
