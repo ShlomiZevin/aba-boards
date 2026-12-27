@@ -1,12 +1,12 @@
-// כרטיסיות - printable picture cards (Michal only for now). Mounted at /api/therapy/cards behind
+// כרטיסיות - printable picture cards (Michal + therapists of kids with studioForTeam). Mounted at /api/therapy/cards behind
 // authenticate + requireActiveSubscription; see services/cards.js.
 const express = require('express');
-const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const { requireStudio } = require('../middleware/auth');
 const cards = require('../services/cards');
 const { PikoError, friendly } = require('../services/piko');
 
 const router = express.Router();
-router.use(requireAdmin, requireSuperAdmin);
+router.use(requireStudio); // Michal, or a therapist of a kid with the studio on
 
 const handle = (fn) => async (req, res) => {
   try {

@@ -559,7 +559,18 @@ model pages** — they are regenerated from `_src`.
 
 ---
 
-## Cards (כרטיסיות) — inside סטודיו קסם, Michal only
+## Who gets סטודיו קסם
+
+Michal (super admin) always. A **therapist** gets the magic-from-a-photo studio and the cards (never the ads, never
+the Piko balance) while she is linked (`kidPractitioners`) to a kid with `kids/{id}.studioForTeam = true` — on since
+2026-12-27 for נבו-שוורץ and ליאם-קרני. Set the flag in Firestore by hand; there is no UI for it.
+- Server: `requireStudio` / `studioAccess` in `middleware/auth.js` (cached like auth). On studio routes a therapist's
+  `req.adminId` becomes `therapist:<practitionerId>`, so she sees only her own creations and card sets, never Michal's.
+  `GET /api/therapy/studio/access` → `{ studio, ads }`.
+- App: `hooks/useStudioAccess.ts` (gives `base`, `/studio` or `/t/<id>/studio`, for every studio link); routes
+  `/t/:practitionerId/studio[/cards[/:setId]]`; a "סטודיו קסם" item in the therapist menu when allowed.
+
+## Cards (כרטיסיות) — inside סטודיו קסם
 
 Printable picture cards, A4, for printing and laminating. Michal writes (or records) what she needs in her own
 words; Claude Sonnet plans the set (pages, cards, Hebrew labels with the taught word in colour, layout, style);

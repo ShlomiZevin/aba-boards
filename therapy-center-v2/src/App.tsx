@@ -141,6 +141,9 @@ function TherapistRoutes() {
           <Route path="/docs/:docId" element={<DocPage />} />
           <Route path="/docs" element={<GeneralDocs />} />
           <Route path="/install-app" element={<InstallApp />} />
+          <Route path="/studio" element={<Studio />} />
+          <Route path="/studio/cards" element={<CardsStudio />} />
+          <Route path="/studio/cards/:setId" element={<CardsStudio />} />
           <Route path="*" element={<Navigate to={`/t/${practitionerId}`} replace />} />
         </Routes></TherapistShell>} />
       </Routes>

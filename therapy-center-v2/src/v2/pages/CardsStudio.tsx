@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '../../contexts/AuthContext';
+import { useStudioAccess } from '../../hooks/useStudioAccess';
 import { cardsApi, type CardHalf, type CardItem, type CardPage, type CardSet, type CardStyle } from '../../api/client';
 import Icon from '../Icon';
 import { Recorder } from './Studio';
@@ -71,15 +71,17 @@ const allCards = (s?: CardSet | null) => (s?.pages || []).flatMap(p => p.cards);
 const allSlots = (s?: CardSet | null): (CardItem | CardHalf)[] => allCards(s).flatMap(c => (c.b ? [c, c.b] : [c]));
 
 export default function CardsStudio() {
-  const { user } = useAuth();
   const { setId } = useParams();
-  if (user && !user.isSuperAdmin) return <Navigate to="/" replace />;
+  const { loading, studio, base } = useStudioAccess();
+  if (loading) return <div className="empty-state"><p>טוען…</p></div>;
+  if (!studio) return <Navigate to={base.replace(/\/studio$/, '') || '/'} replace />;
   return setId ? <SetView id={setId} /> : <Home />;
 }
 
 // ---------------------------------------------------------------- home: write a request + my sets
 function Home() {
   const nav = useNavigate();
+  const { base } = useStudioAccess();
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,7 +97,7 @@ function Home() {
     if (!res.success || !res.data) { setError(res.error || 'משהו השתבש. נסי שוב.'); return; }
     qc.setQueryData(['card-set', res.data.id], res);
     qc.invalidateQueries({ queryKey: ['card-sets'] });
-    nav(`/studio/cards/${res.data.id}`);
+    nav(`${base}/cards/${res.data.id}`);
   }
 
   return (
@@ -137,7 +139,7 @@ function Home() {
           <ul className="cs-sets">
             {sets.map(s => (
               <li key={s.id}>
-                <Link to={`/studio/cards/${s.id}`} className="nb-card cs-set" style={{ ['--accent' as string]: s.accent || '#6B4FD8' }}>
+                <Link to={`${base}/cards/${s.id}`} className="nb-card cs-set" style={{ ['--accent' as string]: s.accent || '#6B4FD8' }}>
                   <Cover imageId={s.cover} />
                   <span className="cs-set-body">
                     <b>{s.title}</b>
@@ -161,6 +163,7 @@ function Cover({ imageId }: { imageId: string | null }) {
 // ---------------------------------------------------------------- one set: settings, change in words, pages, print
 function SetView({ id }: { id: string }) {
   const nav = useNavigate();
+  const { base } = useStudioAccess();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ['card-set', id],
@@ -232,7 +235,7 @@ function SetView({ id }: { id: string }) {
   }
 
   if (isLoading) return <div className="empty-state"><p>טוען…</p></div>;
-  if (!set) return <div className="empty-state"><p>הסט לא נמצא.</p><Link to="/studio/cards">לכל הכרטיסיות</Link></div>;
+  if (!set) return <div className="empty-state"><p>הסט לא נמצא.</p><Link to={`${base}/cards`}>לכל הכרטיסיות</Link></div>;
 
   const card = openCard ? cards.find(c => c.id === openCard) || null : null;
   const page = card ? set.pages.find(p => p.cards.some(c => c.id === card.id))! : null;
@@ -240,7 +243,7 @@ function SetView({ id }: { id: string }) {
   return (
     <div className="cs">
       <div className="cs-top">
-        <Link to="/studio/cards" className="cs-back"><Icon name="back" size={18} /> כל הכרטיסיות</Link>
+        <Link to={`${base}/cards`} className="cs-back"><Icon name="back" size={18} /> כל הכרטיסיות</Link>
         <h1 className="nb-h1 cs-title">{set.title}</h1>
         {set.note && <p className="cs-note"><Icon name="sparkle" size={18} /> {set.note}</p>}
       </div>
@@ -308,7 +311,7 @@ function SetView({ id }: { id: string }) {
       <div className="cs-foot">
         {confirmDelete ? (
           <span className="cs-confirm">
-            למחוק את הסט? <button type="button" className="cs-danger" onClick={async () => { await cardsApi.remove(id); qc.invalidateQueries({ queryKey: ['card-sets'] }); nav('/studio/cards'); }}>כן, למחוק</button>
+            למחוק את הסט? <button type="button" className="cs-danger" onClick={async () => { await cardsApi.remove(id); qc.invalidateQueries({ queryKey: ['card-sets'] }); nav(`${base}/cards`); }}>כן, למחוק</button>
             <button type="button" className="nb-btn-ghost sm" onClick={() => setConfirmDelete(false)}>ביטול</button>
           </span>
         ) : (

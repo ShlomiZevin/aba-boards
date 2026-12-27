@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTherapist } from '../contexts/TherapistContext';
 import { practitionersApi, notificationsApi } from '../api/client';
 import NbNav, { type NavItem, type QuickAction } from '../v2/NbNav';
+import { useStudioAccess } from '../hooks/useStudioAccess';
 
 interface TherapistShellProps {
   children: React.ReactNode;
@@ -24,6 +25,7 @@ export default function TherapistShell({ children }: TherapistShellProps) {
     refetchInterval: 60_000,
   });
   const unreadCount = (myNotificationsRes?.data || []).filter(n => !n.read).length;
+  const { studio } = useStudioAccess();
 
   const primary: NavItem[] = [
     { path: '/', label: 'היום', icon: 'today', exact: true },
@@ -34,6 +36,7 @@ export default function TherapistShell({ children }: TherapistShellProps) {
   const more: NavItem[] = [
     { path: '/forms', label: 'טפסים', icon: 'form' },
     { path: '/docs', label: 'מסמכים', icon: 'book' },
+    ...(studio ? [{ path: '/studio', label: 'סטודיו קסם', icon: 'sparkle' as const }] : []),
     { path: '/models', label: 'מודלים לבנייה', icon: 'blocks' },
     { path: '/install-app', label: 'התקנת אפליקציה', icon: 'phone' },
   ];
@@ -42,6 +45,7 @@ export default function TherapistShell({ children }: TherapistShellProps) {
     { key: 'daily', label: 'דיווח יומי', hint: 'טוב · בסדר · קשה', icon: 'report', tone: 'mint', needsKid: true, to: id => `/kid/${id}/daily-reports` },
     { key: 'agenda', label: 'סדר יום', hint: 'מה עושים היום', icon: 'agenda', tone: 'sky', needsKid: true, to: id => `/kid/${id}/agenda` },
     { key: 'msg', label: 'הודעות', hint: 'מה חדש', icon: 'chat', tone: 'pink', needsKid: false, to: () => '/notifications' },
+    ...(studio ? [{ key: 'studio', label: 'סטודיו קסם', hint: 'תמונה של יצירה ← סרטון', icon: 'sparkle' as const, tone: 'lilac' as const, needsKid: false, to: () => '/studio' }] : []),
   ];
 
   return (

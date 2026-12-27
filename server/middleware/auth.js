@@ -97,4 +97,39 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { authenticate, requireSuperAdmin, requireAdmin };
+// סטודיו קסם: Michal (super admin) always; a therapist only while linked to a kid whose team has the studio
+// (kids/{id}.studioForTeam = true). A therapist's creations are their own: on studio routes req.adminId becomes
+// "therapist:<practitionerId>", so nothing of Michal's (or another therapist's) is listed or opened.
+const studioCache = new Map();
+async function therapistHasStudio(practitionerId) {
+  const hit = studioCache.get(practitionerId);
+  if (hit && hit.expiresAt > Date.now()) return hit.ok;
+  const db = getDb();
+  const links = await db.collection('kidPractitioners').where('practitionerId', '==', practitionerId).get();
+  let ok = false;
+  for (const l of links.docs) {
+    const k = await db.collection('kids').doc(l.data().kidId).get();
+    if (k.exists && k.data().studioForTeam === true) { ok = true; break; }
+  }
+  studioCache.set(practitionerId, { ok, expiresAt: Date.now() + AUTH_CACHE_TTL });
+  return ok;
+}
+
+async function studioAccess(req) {
+  if (req.isSuperAdmin) return true;
+  if (req.authType === 'therapist' && req.practitionerId) return therapistHasStudio(req.practitionerId);
+  return false;
+}
+
+async function requireStudio(req, res, next) {
+  try {
+    if (!(await studioAccess(req))) return res.status(403).json({ error: 'Studio access required' });
+    if (req.authType === 'therapist') { req.adminId = `therapist:${req.practitionerId}`; req.studioTherapist = true; }
+    next();
+  } catch (err) {
+    console.error('Studio access error:', err);
+    res.status(500).json({ error: 'Authentication failed' });
+  }
+}
+
+module.exports = { authenticate, requireSuperAdmin, requireAdmin, requireStudio, studioAccess };

@@ -235,6 +235,7 @@ export interface StudioCreation {
 export interface StudioReading { description: string; build: string; ideas: { video: string[]; images: string[] } }
 
 export const studioApi = {
+  access: () => fetchApi<{ studio: boolean; ads: boolean }>('/studio/access'),
   understand: (image: string) =>
     fetchApi<StudioReading>('/studio/understand', { method: 'POST', body: JSON.stringify({ image }) }),
   transcribe: (audio: string, mime: string, mode: StudioMode) =>

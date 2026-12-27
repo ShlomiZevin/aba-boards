@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '../../contexts/AuthContext';
+import { useStudioAccess } from '../../hooks/useStudioAccess';
 import { studioApi, type StudioCreation, type StudioMode, type StudioReading, type StudioVideoModel, type StudioItem, type StudioTransform } from '../../api/client';
 import Icon from '../Icon';
 import StudioSwitch from './StudioSwitch';
@@ -444,7 +444,7 @@ function MyCreations({ creations, onOpen, onRemove, onNew }: { creations: Studio
 }
 
 export default function Studio() {
-  const { user } = useAuth();
+  const { loading: accessLoading, studio: canStudio, base } = useStudioAccess();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const workRef = useRef<HTMLElement>(null);
@@ -467,11 +467,11 @@ export default function Studio() {
   const { data: listRes } = useQuery({
     queryKey: ['studio'],
     queryFn: () => studioApi.list(),
-    enabled: !!user?.isSuperAdmin,
+    enabled: canStudio,
     refetchInterval: q => (q.state.data?.data || []).some(c => !allFinal(c)) ? 5000 : false,
   });
   const creations = listRes?.data || [];
-  const { data: optRes } = useQuery({ queryKey: ['studio-options'], queryFn: () => studioApi.options(), enabled: !!user?.isSuperAdmin, staleTime: 10 * 60 * 1000 });
+  const { data: optRes } = useQuery({ queryKey: ['studio-options'], queryFn: () => studioApi.options(), enabled: canStudio, staleTime: 10 * 60 * 1000 });
   const prices = Object.fromEntries((optRes?.data?.video || []).map(v => [v.id, v.usd])) as Partial<Record<StudioVideoModel, number | null>>;
 
   // Jobs that keep running while she is away (or started before this visit): shown on top with progress,
@@ -504,7 +504,8 @@ export default function Studio() {
     setTimeout(() => doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
   }, [finished, qc]);
 
-  if (!user?.isSuperAdmin) return <Navigate to="/" replace />;
+  if (accessLoading) return <div className="empty-state"><p>טוען…</p></div>;
+  if (!canStudio) return <Navigate to={base.replace(/\/studio$/, '') || '/'} replace />;
 
   async function pick(file: File | undefined) {
     if (!file) return;

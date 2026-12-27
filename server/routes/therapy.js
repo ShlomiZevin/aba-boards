@@ -3,7 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const therapyService = require('../services/therapy');
 const emailService = require('../services/email');
-const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const { requireAdmin, requireSuperAdmin, requireStudio, studioAccess } = require('../middleware/auth');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -1311,7 +1311,7 @@ router.delete('/meeting-votes/:id', requireAdmin, asyncHandler(async (req, res) 
   res.json(result);
 }));
 
-// ==================== STUDIO (pictures / videos via Piko, super admin only) ====================
+// ==================== STUDIO (pictures / videos via Piko: Michal + therapists of kids with studioForTeam) ====================
 
 const studio = require('../services/studio');
 const piko = require('../services/piko');
@@ -1329,28 +1329,28 @@ const studioHandler = (fn) => asyncHandler(async (req, res) => {
   }
 });
 
-router.post('/studio/understand', requireSuperAdmin, studioHandler(async (req, res) => {
+router.post('/studio/understand', requireStudio, studioHandler(async (req, res) => {
   res.json(await studio.understand(req.body?.image));
 }));
 
-router.post('/studio/transcribe', requireSuperAdmin, studioHandler(async (req, res) => {
+router.post('/studio/transcribe', requireStudio, studioHandler(async (req, res) => {
   const { audio, mime, mode } = req.body || {};
   res.json(await studio.transcribe({ audio: String(audio || '').replace(/^data:[^,]*,/, ''), mime, mode }));
 }));
 
-router.get('/studio/creations', requireSuperAdmin, studioHandler(async (req, res) => {
+router.get('/studio/creations', requireStudio, studioHandler(async (req, res) => {
   res.json(await studio.list(req));
 }));
 
-router.post('/studio/creations', requireSuperAdmin, studioHandler(async (req, res) => {
+router.post('/studio/creations', requireStudio, studioHandler(async (req, res) => {
   res.status(201).json(await studio.create(req, req.body || {}));
 }));
 
-router.get('/studio/creations/:id', requireSuperAdmin, studioHandler(async (req, res) => {
+router.get('/studio/creations/:id', requireStudio, studioHandler(async (req, res) => {
   res.json(await studio.get(req, req.params.id));
 }));
 
-router.get('/studio/creations/:id/file/:jobId', requireSuperAdmin, studioHandler(async (req, res) => {
+router.get('/studio/creations/:id/file/:jobId', requireStudio, studioHandler(async (req, res) => {
   const { res: up, kind } = await studio.file(req, req.params.id, req.params.jobId);
   res.set('Content-Type', up.headers.get('content-type') || (kind === 'video' ? 'video/mp4' : 'image/png'));
   if (up.headers.get('content-length')) res.set('Content-Length', up.headers.get('content-length'));
@@ -1359,17 +1359,21 @@ router.get('/studio/creations/:id/file/:jobId', requireSuperAdmin, studioHandler
   Readable.fromWeb(up.body).pipe(res);
 }));
 
-router.post('/studio/creations/:id/clean', requireSuperAdmin, studioHandler(async (req, res) => {
+router.post('/studio/creations/:id/clean', requireStudio, studioHandler(async (req, res) => {
   res.json(await studio.clean(req, req.params.id));
 }));
 
-router.delete('/studio/creations/:id', requireSuperAdmin, studioHandler(async (req, res) => {
+router.delete('/studio/creations/:id', requireStudio, studioHandler(async (req, res) => {
   await studio.remove(req, req.params.id);
   res.status(204).send();
 }));
 
-router.get('/studio/options', requireSuperAdmin, studioHandler(async (req, res) => {
+router.get('/studio/options', requireStudio, studioHandler(async (req, res) => {
   res.json(await studio.options());
+}));
+
+router.get('/studio/access', asyncHandler(async (req, res) => {
+  res.json({ studio: await studioAccess(req), ads: !!req.isSuperAdmin });
 }));
 
 router.get('/studio/balance', requireSuperAdmin, studioHandler(async (req, res) => {
