@@ -189,6 +189,23 @@ function ParentRoutes() {
   );
 }
 
+// A parent link that arrived cut (/p/ with no child) - WhatsApp used to link only up to the Hebrew name.
+// Show the family what happened instead of the centre's login and signup.
+function BrokenParentLink() {
+  return (
+    <div dir="rtl" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'Heebo, Arial, sans-serif' }}>
+      <div style={{ maxWidth: 420, background: '#fff', borderRadius: 20, padding: '28px 24px', boxShadow: '0 8px 30px rgba(0,0,0,.08)', textAlign: 'center', lineHeight: 1.6 }}>
+        <div style={{ fontSize: 40 }}>🔗</div>
+        <h2 style={{ margin: '8px 0', fontSize: 22 }}>הקישור לא נפתח עד הסוף</h2>
+        <p style={{ margin: 0, fontSize: 16, color: '#444' }}>
+          נראה שרק חלק מהקישור נפתח. אין צורך בסיסמה ואין צורך להירשם.
+          <br />בקשו מהמטפלת לשלוח שוב את קישור ההורים, ופתחו אותו בלחיצה.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
@@ -301,6 +318,7 @@ function App() {
 
             {/* Parent read-only view — public, no auth */}
             <Route path="/p/:kidId/*" element={<ParentRoutes />} />
+            <Route path="/p" element={<BrokenParentLink />} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

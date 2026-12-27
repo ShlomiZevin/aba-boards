@@ -756,7 +756,7 @@ export default function KidDetail() {
 
   // Copy parent view link to clipboard
   const copyParentLink = () => {
-    const url = `${CLASSIC_ORIGIN}/therapy/p/${kidId}`;
+    const url = `${CLASSIC_ORIGIN}/therapy/p/${encodeURIComponent(kidId || '')}`;
     navigator.clipboard.writeText(url).then(() => {
       setCopiedParentLink(true);
       setTimeout(() => setCopiedParentLink(false), 2000);
