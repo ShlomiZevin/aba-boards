@@ -13,7 +13,8 @@ function urls(files: Record<string, string>, dir: string) {
 const VOICES = urls(import.meta.glob('./voice/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, 'voice');
 const EFFECTS = urls(import.meta.glob('./sfx/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, 'sfx');
 
-export type Sfx = 'pop' | 'rise' | 'oops' | 'seen' | 'finale' | 'tap';
+export type Sfx = 'pop' | 'lift' | 'rise' | 'oops' | 'seen' | 'finale' | 'tap';
+const TAKES: Partial<Record<Sfx, number>> = { pop: 3, lift: 2 };
 const VOLUME: Partial<Record<string, number>> = { tap: 0.5, rise: 0.55, oops: 0.7 };
 
 export function useBalloonSound(soundOn: boolean, voiceOn: boolean) {
@@ -22,7 +23,7 @@ export function useBalloonSound(soundOn: boolean, voiceOn: boolean) {
   const loading = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timers = useRef<number[]>([]);
-  const lastPop = useRef(-1);
+  const lastTake = useRef<Record<string, number>>({});
 
   /** Call from EVERY tap: wakes WebAudio (iPhone), loads the effects, blesses the voice element. */
   const unlock = useCallback(() => {
@@ -88,11 +89,12 @@ export function useBalloonSound(soundOn: boolean, voiceOn: boolean) {
     const ctx = ctxRef.current;
     if (!ctx) return;
     let key: string = name;
-    if (name === 'pop') { // three takes, never the same one twice in a row
-      let i = Math.floor(Math.random() * 3);
-      if (i === lastPop.current) i = (i + 1) % 3;
-      lastPop.current = i;
-      key = `pop${i + 1}`;
+    const takes = TAKES[name];
+    if (takes) { // several takes, never the same one twice in a row
+      let i = Math.floor(Math.random() * takes);
+      if (i === lastTake.current[name]) i = (i + 1) % takes;
+      lastTake.current[name] = i;
+      key = `${name}${i + 1}`;
     }
     const buf = buffers.current[key];
     if (!buf) return;

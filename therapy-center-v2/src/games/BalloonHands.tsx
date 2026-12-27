@@ -153,6 +153,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   const bandEl = useRef<SVGSVGElement | null>(null);
   const fxEl = useRef<HTMLDivElement | null>(null);
   const fxSide = useRef<Side>('right');
+  const whoosh = useRef({ right: true, left: true, at: -9 });
   const camBox = useRef<HTMLDivElement | null>(null);
   const deb = useRef({ r: { v: false, t: 0 } as Deb, l: { v: false, t: 0 } as Deb, seen: { v: false, t: 0 } as Deb });
   const game = useRef({
@@ -331,6 +332,16 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       else if (ph === 'end') lift[side] = Math.floor(clock.current / 1.6) % 2 === (side === 'right' ? 0 : 1) ? UP : 0;
       else if ((ph === 'find' || ph === 'play') && !touchRef.current && body) {
         lift[side] = (side === 'right' ? D.r.v : D.l.v) ? UP : liftOf(armAngle(body, side));
+      }
+    });
+    /* a whoosh as an arm goes up: once per raise, only when a raise is asked for */
+    const W = whoosh.current;
+    const listening = ph === 'demo' || (ph === 'play' && (touchRef.current || game.current.mode === 'ask'));
+    (['right', 'left'] as Side[]).forEach((side) => {
+      if (lift[side] < 0.1) W[side] = true;
+      else if (lift[side] > 0.35 && W[side]) {
+        W[side] = false;
+        if (listening && clock.current - W.at > 0.6) { W.at = clock.current; sound.play('lift'); }
       }
     });
     hero.step(dt, lift);
@@ -568,7 +579,11 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
           <div key={balloon.key} className={`bh-balloon is-${balloon.state}`} style={balloonStyle(balloon)} onPointerDown={tapBalloon}>
             <img src={balloon.art} alt="" draggable={false} />
             {balloon.state === 'pop' && (
-              <div className="bh-burst">{Array.from({ length: 20 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 18}deg`, ['--r' as string]: `${[70, 125, 95, 150][i % 4]}px`, ['--c' as string]: ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#b197fc'][i % 5] }} />)}</div>
+              <div className="bh-burst">
+                <b className="bh-power" />
+                <b className="bh-ring" />
+                {Array.from({ length: 8 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 45 + 22}deg`, ['--r' as string]: `${i % 2 ? 10.5 : 14}vh`, ['--s' as string]: `${i % 2 ? 2.6 : 3.8}vh` }} />)}
+              </div>
             )}
           </div>
         )}

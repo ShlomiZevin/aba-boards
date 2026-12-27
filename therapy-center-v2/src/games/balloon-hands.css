@@ -48,9 +48,25 @@ body.bh-open { overflow: hidden; }
 @keyframes bh-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4%) rotate(2deg); } }
 @keyframes bh-pop { 0% { transform: scale(1); opacity: 1; } 60% { transform: scale(1.25); opacity: .8; } 100% { transform: scale(1.4); opacity: 0; } }
 .bh-burst { position: absolute; left: 0; top: 40%; width: 0; height: 0; }
-.bh-burst i { position: absolute; width: 14px; height: 9px; border-radius: 3px; background: var(--c);
-  transform: rotate(var(--a)) translateX(0); animation: bh-fly .9s ease-out forwards; }
-@keyframes bh-fly { 0% { transform: rotate(var(--a)) translateX(0); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(var(--r, 110px)) rotate(180deg); opacity: 0; } }
+.bh-burst > * { position: absolute; left: 0; top: 0; opacity: 0; }
+/* a win: one soft golden wave and a few stars drifting out. No white flash, over in about a second */
+.bh-power { width: 26vh; height: 26vh; margin: -13vh; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 120, .75), rgba(255, 196, 60, .35) 45%, rgba(255, 196, 60, 0) 70%);
+  animation: bh-power 1s ease-out both; }
+.bh-ring { width: 30vh; height: 30vh; margin: -15vh; border-radius: 50%; box-sizing: border-box;
+  border: .7vh solid #ffd95a; box-shadow: 0 0 1.6vh rgba(255, 205, 70, .8), inset 0 0 1.6vh rgba(255, 205, 70, .6);
+  animation: bh-ring .85s cubic-bezier(.15, .7, .3, 1) both; }
+.bh-burst i { width: var(--s); height: var(--s); margin: calc(var(--s) / -2);
+  background: linear-gradient(#fff0a8, #ffc22e);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 81% 97%, 50% 75%, 19% 97%, 30% 60%, 0 38%, 38% 36%);
+  animation: bh-star 1.15s cubic-bezier(.15, .7, .3, 1) both; }
+@keyframes bh-power { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15); } }
+@keyframes bh-ring { 0% { opacity: 0; transform: scale(.15); } 20% { opacity: .95; } 100% { opacity: 0; transform: scale(1); } }
+@keyframes bh-star {
+  0% { opacity: 0; transform: rotate(var(--a)) translateX(2vh) rotate(calc(var(--a) * -1)) scale(.4); }
+  20% { opacity: 1; } 60% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1)) scale(1); }
+}
 
 /* words */
 .bh-caption {
@@ -139,4 +155,5 @@ body.bh-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .bh-half.is-lit { animation: none; }
   .bh-play, .bh-balloon.is-float img { animation: none; }
+  .bh-ring, .bh-burst i { animation: none; }
 }
