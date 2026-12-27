@@ -42,6 +42,8 @@ const PATHS: Record<string, string> = {
   film: 'M4 5h16v14H4z M8 5v14 M16 5v14 M4 9h4 M4 15h4 M16 9h4 M16 15h4',
   image: 'M4 5h16v14H4z M4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17.5 M15.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
   download: 'M12 4v11 M7.5 10.5L12 15l4.5-4.5 M5 19.5h14',
+  print: 'M7 9V4h10v5 M5 9h14a1 1 0 0 1 1 1v6h-3 M7 16H4v-6a1 1 0 0 1 1-1 M7 13h10v7H7z M9.5 16h5',
+  assistant: 'M12 3.5l1.6 3.6 3.9.4-2.9 2.6.8 3.8L12 12l-3.4 1.9.8-3.8-2.9-2.6 3.9-.4z M5 20h14 M7 16.5h10',
   share: 'M12 15V4 M8 7.5L12 3.5l4 4 M6 11v8.5h12V11',
   refresh: 'M19 12a7 7 0 1 1-2-4.9 M19 4.5v3.5h-3.5',
   stop: 'M7 7h10v10H7z',

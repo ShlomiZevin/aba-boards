@@ -136,9 +136,10 @@ html.nb .cs-ready { animation: cs-pop .35s ease-out; }
 @media print {
   @page { size: A4; margin: 0; }
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
-  body > *:not(.cs-print-root) { display: none !important; }
+  /* not while העוזרת האישית prints its board (body.as-printing, A4 landscape) */
+  body:not(.as-printing) > *:not(.cs-print-root) { display: none !important; }
   .cs-export { display: none !important; }
-  .cs-print-root { display: block; }
+  body:not(.as-printing) .cs-print-root { display: block; }
   .cs-print-root .cs-sheet { width: 210mm; height: 297mm; aspect-ratio: auto; break-after: page; page-break-after: always; overflow: hidden; }
   .cs-print-root .cs-sheet:last-child { break-after: auto; page-break-after: auto; }
 }

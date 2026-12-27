@@ -8,6 +8,7 @@ const avatarRoutes = require('./routes/avatar');
 const therapyRoutes = require('./routes/therapy');
 const cardsRoutes = require('./routes/cards');
 const adsRoutes = require('./routes/ads');
+const assistantRoutes = require('./routes/assistant');
 const mcpRoutes = require('./routes/mcp');
 const { router: adminRoutes, publicRouter: adminPublicRoutes } = require('./routes/admin');
 const { router: paypalRoutes, publicRouter: webhookRoutes } = require('./routes/paypal');
@@ -98,6 +99,7 @@ app.use('/api/admin/subscription', authenticate, paypalRoutes);    // protected:
 app.use('/api/webhooks', webhookRoutes);                           // public: PayPal webhook
 app.use('/api/therapy/cards', authenticate, requireActiveSubscription, cardsRoutes);
 app.use('/api/therapy/ads', authenticate, requireActiveSubscription, adsRoutes); // כרטיסיות (Michal)
+app.use('/api/therapy/assistant', authenticate, requireActiveSubscription, assistantRoutes); // העוזרת האישית (Michal)
 app.use('/api/therapy', authenticate, requireActiveSubscription, therapyRoutes);
 
 // Health check

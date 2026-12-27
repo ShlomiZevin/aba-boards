@@ -109,6 +109,7 @@ export default function AppShell({ children }: AppShellProps) {
     { path: '/notifications', label: 'הודעות', icon: 'bell' },
   ];
   const more: NavItem[] = [
+    ...(user?.isSuperAdmin ? [{ path: '/assistant', label: 'העוזרת האישית', icon: 'assistant' as const }] : []),
     ...(user?.isSuperAdmin ? [{ path: '/studio', label: 'סטודיו קסם', icon: 'sparkle' as const }] : []),
     { path: '/forms', label: 'טפסים', icon: 'form' },
     { path: '/docs', label: 'מסמכים', icon: 'book' },
@@ -126,6 +127,7 @@ export default function AppShell({ children }: AppShellProps) {
     { path: '/install-app', label: 'התקנת אפליקציה', icon: 'phone' },
   ];
   const quick: QuickAction[] = [
+    ...(user?.isSuperAdmin ? [{ key: 'assistant', label: 'העוזרת האישית', hint: 'הלוח החודשי שלי', icon: 'assistant' as const, tone: 'sky', needsKid: false, to: () => '/assistant' }] : []),
     ...(user?.isSuperAdmin ? [{ key: 'studio', label: 'סטודיו קסם', hint: 'תמונה של יצירה ← סרטון', icon: 'sparkle' as const, tone: 'lilac', needsKid: false, to: () => '/studio' }] : []),
     ...(user?.isSuperAdmin ? [{ key: 'cards', label: 'כרטיסיות', hint: 'כרטיסים להדפסה', icon: 'image' as const, tone: 'peach', needsKid: false, to: () => '/studio/cards' }] : []),
     { key: 'form', label: 'טופס טיפול', hint: 'מילוי אחרי מפגש', icon: 'form', tone: 'yellow', needsKid: true, to: id => `/form/new?kidId=${id}` },

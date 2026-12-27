@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { kidsApi, chatApi, chatHistoryApi, summariesApi, practitionersApi, imagesApi, IMAGE_MODELS } from '../api/client';
+import { kidsApi, chatApi, chatHistoryApi, summariesApi, practitionersApi, imagesApi, studioApi, IMAGE_MODELS } from '../api/client';
 import type { ImageModel } from '../api/client';
 import { useTherapist } from '../contexts/TherapistContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -22,6 +22,7 @@ interface ChatMessage {
   toolsUsed?: string[];
   boardUpdated?: boolean;
   summaryCreated?: boolean;
+  calendarUpdated?: boolean;
   summaryMeta?: { kidId: string; kidName: string; fromDate: string; toDate: string };
   images?: string[];
   imageCost?: number;
@@ -36,7 +37,18 @@ export default function ChatCenter() {
   // Therapist/parent links override a stored admin key in API calls, so only the admin view acts as super admin
   const isSuperAdminView = !!user?.isSuperAdmin && !isTherapistView && !isParentView;
 
-  const welcomeMessage = isParentView
+  // העוזרת האישית: Michal's own month board, in this same chat (?mode=assistant). Super admin only.
+  const [params, setParams] = useSearchParams();
+  const assistantMode = isSuperAdminView && params.get('mode') === 'assistant';
+  const setAssistantMode = (on: boolean) => {
+    const next = new URLSearchParams(params);
+    if (on) next.set('mode', 'assistant'); else next.delete('mode');
+    setParams(next, { replace: true });
+  };
+
+  const welcomeMessage = assistantMode
+    ? 'היי מיכל, אני העוזרת האישית שלך. אני מכירה את הלוח החודשי שלך: אפשר לשאול מה יש לך, מתי את אצל מי, או לבקש עזרה להזיז ולסדר מחדש. בכתב או בהקלטה.'
+    : isParentView
     ? 'שלום! אני העוזרת של Doing. אפשר לשאול אותי שאלות על ההתקדמות של הילד/ה, להבין את המטרות, או לקבל טיפים. איך אפשר לעזור?'
     : 'שלום! אני העוזרת החכמה של Doing. אפשר לשאול אותי שאלות על הילדים, לבנות לוחות חדשים, או לבקש סיכומים. איך אפשר לעזור?';
 
@@ -68,9 +80,18 @@ export default function ChatCenter() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const keepOnModeChange = useRef(false);
+  useEffect(() => {
+    if (keepOnModeChange.current) { keepOnModeChange.current = false; return; }
+    setMessages([{ id: 'welcome', role: 'assistant', content: welcomeMessage }]);
+    setConversationId(null);
+    setViewingOwner(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistantMode]);
+
   const sendMessage = async (extraBody?: Record<string, unknown>, overrideText?: string) => {
     const text = (overrideText || input).trim();
-    if (!text || isSending || requiresKidSelection || viewingOwner) return;
+    if (!text || isSending || (requiresKidSelection && !assistantMode) || viewingOwner) return;
 
     setInput('');
     const userMsg: ChatMessage = { id: Date.now().toString(), role: 'user', content: text };
@@ -86,14 +107,14 @@ export default function ChatCenter() {
         .slice(-20) // last 20 messages for context
         .map(m => ({ role: m.role, content: m.content }));
 
-      const result = await chatApi.sendStream(history, selectedKidId, (event) => {
+      const result = await chatApi.sendStream(history, assistantMode ? null : selectedKidId, (event) => {
         // Update loading message with current status
         if (event.type === 'thinking' || event.type === 'tool') {
           setMessages(prev =>
             prev.map(m => m.isLoading ? { ...m, statusLabel: event.label } : m)
           );
         }
-      }, { ...extraBody, conversationId });
+      }, { ...extraBody, conversationId, ...(assistantMode ? { mode: 'assistant' } : {}) });
       if (result.conversationId) setConversationId(result.conversationId);
       queryClient.invalidateQueries({ queryKey: ['chat-history'] });
 
@@ -106,6 +127,7 @@ export default function ChatCenter() {
         toolsUsed: result.toolsUsed,
         boardUpdated: result.boardUpdated,
         summaryCreated: result.summaryCreated,
+        calendarUpdated: result.calendarUpdated,
         ...(meta && result.toolsUsed?.includes('get_summary_data') ? { summaryMeta: meta } : {}),
       };
       setMessages(prev => prev.filter(m => !m.isLoading).concat(aiMsg));
@@ -235,7 +257,7 @@ export default function ChatCenter() {
   };
 
   const startNewChat = () => {
-    setMessages([{ id: 'welcome', role: 'assistant', content: 'שלום! איך אפשר לעזור?' }]);
+    setMessages([{ id: 'welcome', role: 'assistant', content: assistantMode ? 'היי מיכל, מה תרצי לדעת על הלוח?' : 'שלום! איך אפשר לעזור?' }]);
     setConversationId(null);
     setViewingOwner(null);
     setShowHistory(false);
@@ -247,6 +269,8 @@ export default function ChatCenter() {
     const res = await chatHistoryApi.get(id);
     if (!res.success || !res.data) return;
     const conv = res.data;
+    const convAssistant = conv.mode === 'assistant';
+    if (isSuperAdminView && convAssistant !== assistantMode) { keepOnModeChange.current = true; setAssistantMode(convAssistant); }
     setMessages(conv.messages.map((m, i) => ({
       id: `${conv.id}-${i}`,
       role: m.role,
@@ -283,11 +307,24 @@ export default function ChatCenter() {
           {isParentView && (
             <Link to={`/p/${parentKidId}`} className="tm-back"><Icon name="back" size={20} /> חזרה</Link>
           )}
-          <h1>צ׳אט <mark className="hl-lilac">AI</mark></h1>
+          {assistantMode ? <h1>העוזרת <mark className="hl-lilac">האישית</mark></h1> : <h1>צ׳אט <mark className="hl-lilac">AI</mark></h1>}
           <button type="button" className="tm-ic" onClick={() => setShowHistory(true)} title="היסטוריית שיחות" aria-label="היסטוריית שיחות"><Icon name="clock" /></button>
           <button type="button" className="tm-ic" onClick={startNewChat} title="שיחה חדשה" aria-label="שיחה חדשה"><Icon name="plus" /></button>
         </div>
-        {!isParentView && (kids.length > 0 || !isTherapistView) && (
+        {isSuperAdminView && (
+          <div className="tm-mode" role="group" aria-label="סוג השיחה">
+            <button type="button" className={!assistantMode ? 'is-on' : ''} aria-pressed={!assistantMode} onClick={() => setAssistantMode(false)}>
+              <Icon name="sparkle" size={17} /> צ׳אט כללי
+            </button>
+            <button type="button" className={assistantMode ? 'is-on' : ''} aria-pressed={assistantMode} onClick={() => setAssistantMode(true)}>
+              <Icon name="calendar" size={17} /> העוזרת האישית
+            </button>
+          </div>
+        )}
+        {assistantMode && (
+          <p className="tm-hint tm-assist-hint">מכירה את הלוח החודשי שלך · <Link to="/assistant">לפתוח את הלוח</Link></p>
+        )}
+        {!assistantMode && !isParentView && (kids.length > 0 || !isTherapistView) && (
           <div className={`tm-kidpick${requiresKidSelection ? ' needs' : ''}`} role="group" aria-label="בחירת ילד/ה לשיחה">
             {!isTherapistView && (
               <button type="button" className={`tm-pick${!selectedKidId ? ' is-on' : ''}`} aria-pressed={!selectedKidId}
@@ -348,6 +385,11 @@ export default function ChatCenter() {
                     </div>
                   </div>
                 )}
+                {(msg.calendarUpdated || msg.toolsUsed?.includes('update_my_calendar')) && (
+                  <div className="tm-badge-row">
+                    <Link to="/assistant" className="nb-sticker tone-mint tm-cal-badge"><Icon name="calendar" size={16} /> הלוח שלך עודכן · לפתוח</Link>
+                  </div>
+                )}
                 {(msg.boardUpdated || msg.summaryCreated) && (
                   <div className="tm-badge-row">
                     {msg.boardUpdated && <span className="nb-sticker tone-mint"><Icon name="check" size={16} /> הלוח עודכן</span>}
@@ -368,6 +410,13 @@ export default function ChatCenter() {
             )}
           </div>
         ))}
+        {assistantMode && messages.length === 1 && !isSending && (
+          <div className="tm-suggest" role="group" aria-label="רעיונות לשאלות">
+            {['מה יש לי השבוע?', 'אילו ימים פנויים לי החודש?', 'מתי אני אצל נבו החודש?', 'אני צריכה לפנות את יום רביעי הבא, מה אפשר להזיז?'].map(q => (
+              <button key={q} type="button" className="tm-sugg" onClick={() => sendMessage(undefined, q)}>{q}</button>
+            ))}
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 
@@ -376,7 +425,8 @@ export default function ChatCenter() {
           <p className="tm-privacy">השיחות נשמרות ל-14 יום וגלויות גם למנהלת המערכת</p>
         )}
         <div className="tm-compose-row">
-          {!isParentView && (
+          {assistantMode && <ChatMic disabled={isSending || !!viewingOwner} onText={t => sendMessage(undefined, t)} />}
+          {!assistantMode && !isParentView && (
             <button
               type="button"
               className="tm-ic"
@@ -388,7 +438,7 @@ export default function ChatCenter() {
               <Icon name="report" />
             </button>
           )}
-          {canGenerateImages && (
+          {canGenerateImages && !assistantMode && (
             <button
               type="button"
               className="tm-ic"
@@ -407,8 +457,8 @@ export default function ChatCenter() {
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') sendMessage(); }}
-            placeholder={requiresKidSelection ? "יש לבחור ילד/ה לפני שליחת הודעה" : isParentView ? "שאלו שאלה על הילד/ה, על ההתקדמות, או בקשו טיפים..." : "שאלו שאלה, בקשו לבנות לוח, או בקשו סיכום..."}
-            disabled={isSending || requiresKidSelection || !!viewingOwner}
+            placeholder={assistantMode ? "מה יש לי ביום חמישי? אפשר להזיז את נבו?" : requiresKidSelection ? "יש לבחור ילד/ה לפני שליחת הודעה" : isParentView ? "שאלו שאלה על הילד/ה, על ההתקדמות, או בקשו טיפים..." : "שאלו שאלה, בקשו לבנות לוח, או בקשו סיכום..."}
+            disabled={isSending || (requiresKidSelection && !assistantMode) || !!viewingOwner}
             aria-label="הודעה"
             autoFocus
           />
@@ -416,7 +466,7 @@ export default function ChatCenter() {
             type="button"
             className="tm-send"
             onClick={() => sendMessage()}
-            disabled={isSending || !input.trim() || requiresKidSelection || !!viewingOwner}
+            disabled={isSending || !input.trim() || (requiresKidSelection && !assistantMode) || !!viewingOwner}
             aria-label="שליחה"
           >
             <SendIcon />
@@ -518,5 +568,60 @@ function ImageIcon() {
     <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5 5 5 M15.5 9.5h.01" />
     </svg>
+  );
+}
+
+// העוזרת האישית: speak instead of typing. The recording is transcribed (same path as סטודיו קסם) and sent as is.
+function ChatMic({ disabled, onText }: { disabled: boolean; onText: (t: string) => void }) {
+  const [state, setState] = useState<'idle' | 'rec' | 'busy'>('idle');
+  const [secs, setSecs] = useState(0);
+  const [error, setError] = useState('');
+  const rec = useRef<MediaRecorder | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => () => { if (timer.current) clearInterval(timer.current); rec.current?.stream.getTracks().forEach(t => t.stop()); }, []);
+
+  async function start() {
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+      const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      r.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        if (timer.current) clearInterval(timer.current);
+        const blob = new Blob(chunks, { type: r.mimeType || 'audio/webm' });
+        if (blob.size < 1000) { setState('idle'); return; }
+        setState('busy');
+        const b64 = await new Promise<string>(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^,]*,/, '')); fr.readAsDataURL(blob); });
+        const out = await studioApi.transcribe(b64, blob.type.split(';')[0], 'images');
+        setState('idle');
+        if (out.success && out.data?.text) onText(out.data.text);
+        else setError(out.error || 'לא הצלחתי לשמוע. אפשר לנסות שוב או לכתוב.');
+      };
+      rec.current = r;
+      r.start();
+      setSecs(0);
+      setState('rec');
+      timer.current = setInterval(() => setSecs(s => { if (s >= 89) r.stop(); return s + 1; }), 1000);
+    } catch {
+      setError('אין גישה למיקרופון. אפשר לכתוב במקום.');
+    }
+  }
+
+  return (
+    <>
+      {state === 'rec' ? (
+        <button type="button" className="tm-ic tm-mic is-rec" onClick={() => rec.current?.stop()} aria-label="סיום הקלטה ושליחה">
+          <Icon name="stop" size={20} /><span className="tm-mic-t" dir="ltr">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
+        </button>
+      ) : (
+        <button type="button" className={`tm-ic tm-mic${state === 'busy' ? ' is-busy' : ''}`} onClick={start} disabled={disabled || state === 'busy'} aria-label="הקלטה" title={error || 'הקלטה'}>
+          <Icon name="mic" />
+        </button>
+      )}
+      {error && <span className="tm-mic-err" role="alert">{error}</span>}
+    </>
   );
 }

@@ -18,13 +18,13 @@ const { handleChat } = require('../services/chat-center');
 const chatHistory = require('../services/chat-history');
 
 // Saves the turn to history; never fails the chat itself.
-async function saveChatTurn(req, conversationId, kidId, messages, result) {
+async function saveChatTurn(req, conversationId, kidId, messages, result, mode = null) {
   try {
     const lastUser = [...messages].reverse().find(m => m.role === 'user');
     const turn = [];
     if (lastUser) turn.push({ role: 'user', content: lastUser.content });
     turn.push({ role: 'assistant', content: result.reply || '', toolsUsed: result.toolsUsed, boardUpdated: result.boardUpdated, summaryCreated: result.summaryCreated });
-    return await chatHistory.appendTurn(req, conversationId, kidId, turn);
+    return await chatHistory.appendTurn(req, conversationId, kidId, turn, { mode });
   } catch (err) {
     console.error('[chat-history] save failed:', err.message);
     return conversationId || null;
@@ -49,6 +49,8 @@ router.delete('/chat/conversations/:id', asyncHandler(async (req, res) => {
 
 router.post('/chat', asyncHandler(async (req, res) => {
   const { messages, kidId, stream, summaryDetail, conversationId } = req.body;
+  // העוזרת האישית: Michal's own month board (super admin only)
+  const mode = req.body.mode === 'assistant' && req.isSuperAdmin ? 'assistant' : null;
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: 'Messages array is required' });
   }
@@ -61,7 +63,7 @@ router.post('/chat', asyncHandler(async (req, res) => {
   const parentKidId = req.authType === 'parent' ? req.kidViewId : null;
 
   // Parents are locked to their own kid
-  const effectiveKidId = parentKidId || kidId || null;
+  const effectiveKidId = parentKidId || (mode ? null : kidId) || null;
 
   // Therapists MUST provide a kidId — prevents data leaks across kids
   if (req.authType === 'therapist' && !effectiveKidId) {
@@ -95,8 +97,8 @@ router.post('/chat', asyncHandler(async (req, res) => {
     };
 
     try {
-      const result = await handleChat(req.adminId, messages, effectiveKidId, onToolStatus, source, practitionerId, parentKidId, { summaryDetail });
-      const savedId = await saveChatTurn(req, conversationId, effectiveKidId, messages, result);
+      const result = await handleChat(req.adminId, messages, effectiveKidId, onToolStatus, source, practitionerId, parentKidId, { summaryDetail, mode });
+      const savedId = await saveChatTurn(req, conversationId, effectiveKidId, messages, result, mode);
       res.write(`data: ${JSON.stringify({ type: 'done', ...result, conversationId: savedId })}\n\n`);
     } catch (err) {
       res.write(`data: ${JSON.stringify({ type: 'error', error: err.message })}\n\n`);
@@ -104,8 +106,8 @@ router.post('/chat', asyncHandler(async (req, res) => {
     res.end();
   } else {
     // Regular JSON response (backwards compatible)
-    const result = await handleChat(req.adminId, messages, effectiveKidId, null, source, practitionerId, parentKidId, { summaryDetail });
-    const savedId = await saveChatTurn(req, conversationId, effectiveKidId, messages, result);
+    const result = await handleChat(req.adminId, messages, effectiveKidId, null, source, practitionerId, parentKidId, { summaryDetail, mode });
+    const savedId = await saveChatTurn(req, conversationId, effectiveKidId, messages, result, mode);
     res.json({ ...result, conversationId: savedId });
   }
 }));

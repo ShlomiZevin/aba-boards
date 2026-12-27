@@ -77,6 +77,7 @@ function summarize(id, c, req) {
     ownerRole: ROLE_LABEL[c.ownerType] || c.ownerType,
     kidId: c.kidId || null,
     kidName: c.kidName || null,
+    mode: c.mode || null,
     messageCount: c.messageCount || 0,
     createdAt: toIso(c.createdAt),
     updatedAt: toIso(c.updatedAt),
@@ -101,7 +102,7 @@ async function assertWritable(req, id) {
  * Appends user + assistant messages. Creates the conversation when `id` is
  * missing, expired or deleted. Returns the conversation id.
  */
-async function appendTurn(req, id, kidId, newMessages) {
+async function appendTurn(req, id, kidId, newMessages, { mode = null } = {}) {
   const db = getDb();
   const now = admin.firestore.Timestamp.now();
   const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + RETENTION_MS);
@@ -123,6 +124,7 @@ async function appendTurn(req, id, kidId, newMessages) {
       centerAdminId: req.adminId || null,
       kidId: kidId || null,
       kidName: await kidName(kidId),
+      mode: mode || null,
       title: (firstUser ? firstUser.content : 'שיחה').replace(/\s+/g, ' ').trim().slice(0, 70) || 'שיחה',
       messages: msgs,
       messageCount: msgs.length,
@@ -152,7 +154,7 @@ async function appendTurn(req, id, kidId, newMessages) {
 async function listConversations(req, { scope } = {}) {
   const db = getDb();
   const nowTs = admin.firestore.Timestamp.now();
-  const fields = ['title', 'ownerType', 'ownerId', 'ownerName', 'kidId', 'kidName', 'messageCount', 'createdAt', 'updatedAt', 'expiresAt'];
+  const fields = ['title', 'mode', 'ownerType', 'ownerId', 'ownerName', 'kidId', 'kidName', 'messageCount', 'createdAt', 'updatedAt', 'expiresAt'];
   let snap;
   if (scope === 'all' && req.isSuperAdmin) {
     // expiresAt moves with every message, so ordering by it = ordering by last activity

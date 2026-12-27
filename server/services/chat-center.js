@@ -894,7 +894,91 @@ async function executeToolCall(toolName, input, adminId, { practitionerId, paren
   }
 }
 
+// ==================== העוזרת האישית (assistant mode, super admin only) ====================
+// Michal's own month board (services/assistant.js): which kids she sees on which day. Only these tools in this mode,
+// and they touch nothing else in the system.
+const assistantBoard = require('./assistant');
+const ASSISTANT_TOOLS = [
+  {
+    name: 'get_my_calendar',
+    description: "Read Michal's personal month board: for each date, the entries she wrote (mostly names of the children she sees that day). Also lists the free weekdays. Call it before answering any question about her schedule, and for each month the question touches.",
+    input_schema: {
+      type: 'object',
+      properties: { month: { type: 'string', description: 'YYYY-MM (default: the current month)' } },
+      required: [],
+    },
+  },
+  {
+    name: 'update_my_calendar',
+    description: "Change Michal's personal month board. Each listed day is REPLACED by the given entries (an empty list clears the day); days not listed stay as they are. To move an entry, list both days with their full new entries. Call it ONLY after you showed her the exact change and she said yes in her last message.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: 'YYYY-MM' },
+        days: {
+          type: 'object',
+          description: 'Day of month -> the full list of entries for that day after the change, e.g. { "10": ["קרני", "דוד"], "11": [] }',
+          additionalProperties: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      required: ['month', 'days'],
+    },
+  },
+];
+const ASSISTANT_TOOL_NAMES = ASSISTANT_TOOLS.map(t => t.name);
+
+function buildAssistantPrompt() {
+  const today = israelToday();
+  return `את "העוזרת האישית" של מיכל במערכת Doing. מיכל היא מדריכת הורים ומנתחת התנהגות שעובדת בבתים של ילדים.
+יש לה לוח חודשי משלה: בכל יום כתוב אצל אילו ילדים היא (שם פרטי או שם משפחה), לפעמים הערה קצרה או סימן כמו "+".
+את הלוח היא כותבת ביד על דף, מצלמת אותו לאפליקציה או מעדכנת אותו בה. הלוח הזה שלה בלבד, והוא לא קשור לשום דבר אחר במערכת.
+
+## מה את עושה
+- עונה על שאלות על הלוח: מה יש לה ביום מסוים, השבוע, מתי היא אצל ילד מסוים, אילו ימים פנויים.
+- עוזרת לתכנן: להזיז מפגש, לפנות יום, למצוא זמן לילד נוסף, לסדר מחדש שבוע. את מציעה אפשרויות קונקרטיות לפי מה שכבר יש בלוח (כמה ביום, הדפוס הקבוע של כל ילד לפי ימי השבוע), ואומרת בקצרה למה.
+- מעדכנת את הלוח כשהיא מבקשת.
+
+## איך מתכננים נכון
+- כל שורה ביום היא מפגש אחד. שם שחוזר באותו יום בשבוע בכל שבוע הוא מפגש קבוע: המפגש של השבוע הבא הוא מפגש נפרד, ולכן אי אפשר "לאחד" מפגש עם המפגש של השבוע הבא.
+- כשמזיזים או מפנים יום, מחפשים ימים אחרים באותו שבוע (ראשון עד שישי). מעדיפים יום פנוי או קל. שבוע אחר רק אם היא מבקשת.
+- לא לשים את אותו ילד פעמיים באותו יום, ולא להעמיס יום הרבה מעבר למה שהיא עושה בדרך כלל (תסתכלי כמה מפגשים יש לה ביום רגיל).
+- לא כל שורה היא ילד: "פרטי", "בנות", "+" או הערה אחרת הם מה שהיא כתבה. מזיזים אותם כמו שהם, ואם לא ברור מה זה, שואלים.
+- הצעה אחת ברורה שמתאימה הכי טוב, ואחריה לכל היותר חלופה אחת.
+
+## איך מעדכנים
+1. קודם קוראים את הלוח (get_my_calendar), לכל חודש שהשאלה נוגעת בו.
+2. מראים בדיוק מה ישתנה: יום בשבוע + תאריך + מה יהיה בו אחרי השינוי. למשל: "יום שלישי 12.1: נבו → יום רביעי 13.1: פרטי, עמית, אלה, נבו".
+3. שואלים "לעדכן את הלוח?" ומחכים לתשובה.
+4. רק אחרי "כן" (או אישור ברור) קוראים ל-update_my_calendar, ואז אומרים בשורה שהלוח עודכן ושאפשר להדפיס דף חדש מ"העוזרת האישית".
+אף פעם לא לעדכן בלי אישור שלה בהודעה האחרונה. אבל כשההודעה האחרונה שלה מאשרת שינוי שכבר הראית לה ("כן", "תעדכני", "סגור", "ליום רביעי" כשזו הייתה ההצעה), מעדכנים מיד, בלי לשאול שוב.
+
+## הסגנון
+- עברית, פונה אליה בלשון נקבה, חמה ועניינית. תשובות קצרות: שורה עד כמה שורות, רשימה כשיש כמה ימים.
+- תאריכים בצורה "יום שני 4.1". שבת היא יום מנוחה.
+- הודעות קוליות מגיעות כתמלול ועלולות לשבש שמות: התאימי לשם הקרוב ביותר שכתוב בלוח, ואם לא ברור, שאלי.
+- אל תמציאי מה שלא כתוב בלוח. אם הלוח ריק לחודש הזה, אמרי שאפשר לצלם את הלוח או להוסיף בעמוד "העוזרת האישית".
+- את לא משנה טיפולים, ילדים, הורים או שום דבר אחר במערכת, רק את הלוח הזה.
+
+היום: ${today} (יום ${HE_WEEKDAYS[weekdayOf(today)]}, שעון ישראל). החודש הנוכחי: ${today.slice(0, 7)}.`;
+}
+
+async function executeAssistantTool(name, input, adminId) {
+  try {
+    const month = /^\d{4}-\d{2}$/.test(String(input?.month || '')) ? input.month : israelToday().slice(0, 7);
+    if (name === 'get_my_calendar') return assistantBoard.describeMonth(await assistantBoard.getMonth(adminId, month));
+    if (name === 'update_my_calendar') {
+      const m = await assistantBoard.setDays(adminId, month, input?.days || {}, 'chat');
+      return { ok: true, ...assistantBoard.describeMonth(m) };
+    }
+    return { error: `Unknown tool: ${name}` };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
 const TOOL_LABELS = {
+  get_my_calendar: 'קוראת את הלוח שלך...',
+  update_my_calendar: 'מעדכנת את הלוח...',
   list_kids: 'מחפש ילדים...',
   create_kid: 'יוצר ילד חדש...',
   get_kid_profile: 'טוען פרופיל ילד...',
@@ -915,6 +999,8 @@ const TOOL_LABELS = {
 
 async function handleChat(adminId, messages, kidId, onToolStatus, source, practitionerId, parentKidId, options = {}) {
   const { summaryDetail } = options;
+  const assistantMode = options.mode === 'assistant';
+  let calendarUpdated = false;
   const claudeMessages = [...messages];
   const toolsUsed = [];
   let boardUpdated = false;
@@ -927,8 +1013,8 @@ async function handleChat(adminId, messages, kidId, onToolStatus, source, practi
 
   const elapsed = () => `${((Date.now() - chatStart) / 1000).toFixed(1)}s`;
 
-  const systemPrompt = buildSystemPrompt(kidId, source);
-  const tools = toolsForRole(source);
+  const systemPrompt = assistantMode ? buildAssistantPrompt() : buildSystemPrompt(kidId, source);
+  const tools = assistantMode ? ASSISTANT_TOOLS : toolsForRole(source);
 
   console.log(`[Chat ${elapsed()}] Starting chat (source=${source}, kidId=${kidId}, msgCount=${messages.length}, tools=${tools.length})`);
   emitStatus({ type: 'thinking', label: 'חושב...' });
@@ -952,7 +1038,7 @@ async function handleChat(adminId, messages, kidId, onToolStatus, source, practi
       // No tools — extract text reply
       const textBlock = response.content.find(b => b.type === 'text');
       console.log(`[Chat ${elapsed()}] Done — text reply (${(textBlock?.text || '').length} chars)`);
-      return { reply: textBlock?.text || '', boardUpdated, summaryCreated, toolsUsed };
+      return { reply: textBlock?.text || '', boardUpdated, summaryCreated, toolsUsed, calendarUpdated };
     }
 
     // Execute tool calls
@@ -964,7 +1050,13 @@ async function handleChat(adminId, messages, kidId, onToolStatus, source, practi
       emitStatus({ type: 'tool', tool: toolUse.name, label: TOOL_LABELS[toolUse.name] || toolUse.name });
 
       const toolStart = Date.now();
-      const result = await executeToolCall(toolUse.name, toolUse.input, adminId, { practitionerId, parentKidId, summaryDetail });
+      // העוזרת האישית touches only her own board: in that mode any other tool is refused, never run.
+      const result = assistantMode
+        ? (ASSISTANT_TOOL_NAMES.includes(toolUse.name)
+          ? await executeAssistantTool(toolUse.name, toolUse.input, adminId)
+          : { error: 'Only the personal board can be read or changed here.' })
+        : await executeToolCall(toolUse.name, toolUse.input, adminId, { practitionerId, parentKidId, summaryDetail });
+      if (toolUse.name === 'update_my_calendar' && result.ok) calendarUpdated = true;
       console.log(`[Chat ${elapsed()}] Tool ${toolUse.name} done in ${((Date.now() - toolStart) / 1000).toFixed(1)}s (result: ${JSON.stringify(result).length} bytes)`);
       toolsUsed.push(toolUse.name);
       if (toolUse.name === 'update_board_layout') boardUpdated = true;
@@ -982,7 +1074,7 @@ async function handleChat(adminId, messages, kidId, onToolStatus, source, practi
   }
 
   console.log(`[Chat ${elapsed()}] FAILED — hit max iterations (${maxIterations}), tools used: ${toolsUsed.join(', ')}`);
-  return { reply: 'לא הצלחתי לעבד את הבקשה. נסו שוב.', boardUpdated, summaryCreated, toolsUsed };
+  return { reply: 'לא הצלחתי לעבד את הבקשה. נסו שוב.', boardUpdated, summaryCreated, toolsUsed, calendarUpdated };
 }
 
 module.exports = { handleChat, executeToolCall, buildSystemPrompt, toolsForRole, resolveKidId }; // executeToolCall + toolsForRole also back the MCP server

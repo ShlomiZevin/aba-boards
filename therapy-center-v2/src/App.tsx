@@ -10,6 +10,7 @@ import Kids from './v2/pages/Kids';
 import McpConnect from './v2/pages/McpConnect';
 import Studio from './v2/pages/Studio';
 import CardsStudio from './v2/pages/CardsStudio';
+import Assistant from './v2/pages/Assistant';
 import AdsStudio from './v2/pages/AdsStudio';
 import { DocPage, GeneralDocs } from './v2/pages/Docs';
 import KidDetail from './pages/KidDetail';
@@ -285,6 +286,7 @@ function App() {
             <Route path="/board-builder/:kidId" element={<AdminLayout><BoardBuilder /></AdminLayout>} />
             <Route path="/install-app" element={<AdminLayout><InstallApp /></AdminLayout>} />
             <Route path="/mcp-connect" element={<AdminLayout><McpConnect /></AdminLayout>} />
+            <Route path="/assistant" element={<AdminLayout><Assistant /></AdminLayout>} />
             <Route path="/studio" element={<AdminLayout><Studio /></AdminLayout>} />
             <Route path="/studio/cards" element={<AdminLayout><CardsStudio /></AdminLayout>} />
             <Route path="/studio/cards/:setId" element={<AdminLayout><CardsStudio /></AdminLayout>} />

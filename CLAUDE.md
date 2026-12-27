@@ -619,6 +619,22 @@ character, a printed / branded shirt, logos ("The generated video may involve co
 - `studioSources/{id}` keeps the full photo of a video privately (a child's photo: never git / public) until the
   video is done or removed; older creations fall back to the 360px thumb (softer clean).
 
+
+## העוזרת האישית (personal assistant) — Michal only
+
+Michal keeps a paper month calendar (which kids she visits each day). The assistant gives her that board on the
+phone. **It touches nothing else in the system** — not kids, sessions, the calendar or boards (her rule, 2026-12-27).
+- Page `/assistant` (`v2/pages/Assistant.tsx` + `assistant.css`, Hebrew dates in `utils/hebcal.ts`): the month grid
+  (tap a day to edit), **print** (A4 landscape copy of her paper: dates, Hebrew dates, holidays, the names, or a blank
+  sheet to write on; the home-screen app can't print, so it saves an image), **photo** (Claude Sonnet reads her
+  handwritten sheet against her kids' names, shows only what changed, unsure words dashed; nothing is saved until
+  she taps "לעדכן את הלוח").
+- Chat: the same chat page with a switch "צ׳אט כללי | העוזרת האישית" (`/chat?mode=assistant`) and a mic.
+  Server-side the mode is on only for `req.isSuperAdmin`; it has two tools (`get_my_calendar`, `update_my_calendar`)
+  and any other tool is refused in that mode. It shows the change and updates only after her yes.
+- Server: `services/assistant.js`, `routes/assistant.js` at `/api/therapy/assistant` (super admin). Firestore
+  `assistantCalendars/{adminId}__{YYYY-MM}` = `{ days: { "3": ["קרני","דוד"] }, updatedBy: app|photo|chat }`.
+
 ---
 
 ## Running Locally

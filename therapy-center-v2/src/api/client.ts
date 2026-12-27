@@ -275,6 +275,18 @@ export interface CardSet {
 }
 export interface CardSetSummary { id: string; kind?: CardKind; title: string; style: CardStyle; createdAt: string | null; usd: number; pages: number; cards: number; done: number; cover: string | null; accent: string | null }
 
+// העוזרת האישית: Michal's own month board (which kids she sees on which day). Hers only; touches nothing else.
+export type AssistantDays = Record<string, string[]>;
+export interface AssistantMonth { month: string; days: AssistantDays; updatedAt: string | null; updatedBy: 'app' | 'photo' | 'chat' | null; photoAt: string | null }
+export interface AssistantReading { month: string; days: AssistantDays; unsure: { day: number; text: string }[]; note: string }
+export const assistantApi = {
+  get: (month: string) => fetchApi<AssistantMonth>(`/assistant/calendar/${month}`),
+  save: (month: string, days: AssistantDays, source: 'app' | 'photo' = 'app') =>
+    fetchApi<AssistantMonth>(`/assistant/calendar/${month}`, { method: 'PUT', body: JSON.stringify({ days, source }) }),
+  read: (image: string, month: string) =>
+    fetchApi<AssistantReading>('/assistant/calendar/read', { method: 'POST', body: JSON.stringify({ image, month }) }),
+};
+
 export const cardsApi = {
   list: () => fetchApi<CardSetSummary[]>('/cards/sets'),
   get: (id: string) => fetchApi<CardSet>(`/cards/sets/${id}`),
@@ -929,6 +941,7 @@ export interface ChatResponse {
   summaryCreated?: boolean;
   toolsUsed?: string[];
   conversationId?: string | null;
+  calendarUpdated?: boolean;
 }
 
 export interface ChatStatusEvent {
@@ -961,6 +974,7 @@ export interface ChatConversationSummary {
   ownerName: string;
   ownerRole: string;
   kidId: string | null;
+  mode?: 'assistant' | null;
   kidName: string | null;
   messageCount: number;
   createdAt: string | null;
