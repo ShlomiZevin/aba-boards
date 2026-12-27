@@ -16,6 +16,8 @@ export interface Body {
   /** shoulders and wrists of the child's own right / left side */
   rs: Pt; ls: Pt; rw: Pt; lw: Pt;
   nose: Pt;
+  /** hips, knees and ankles, for the leg moves */
+  rh: Pt; lh: Pt; rk: Pt; lk: Pt; ra: Pt; la: Pt;
   /** video width / height, to make angles true */
   aspect: number;
 }
@@ -90,6 +92,7 @@ export class PoseEye {
     const m = (i: number): Pt => ({ x: 1 - p[i].x, y: p[i].y, v: p[i].visibility ?? 1 });
     this.body = {
       ls: m(11), rs: m(12), lw: m(15), rw: m(16), nose: m(0),
+      lh: m(23), rh: m(24), lk: m(25), rk: m(26), la: m(27), ra: m(28),
       aspect: (v.videoWidth || 4) / (v.videoHeight || 3),
     };
     this.seenAt = now;
@@ -140,6 +143,22 @@ export function handsUp(b: Body | null): Hands {
   const up = (w: Pt, s: Pt) => w.v > 0.35 && s.v > 0.35 && w.y < s.y - margin;
   const seen = b.rs.v > 0.5 && b.ls.v > 0.5;
   return { right: up(b.rw, b.rs), left: up(b.lw, b.ls), seen };
+}
+
+/**
+ * How far each leg is lifted: 1 = counts as UP, 0 = on the floor. A leg is compared with the
+ * OTHER leg (its ankle or its knee is higher), so it works for a lift to the side, a lift to
+ * the front and a bent knee, and never for both legs at once. The arms play no part.
+ */
+export function legLift(b: Body | null): { right: number; left: number; seen: boolean } {
+  if (!b) return { right: 0, left: 0, seen: false };
+  const inFrame = (p: Pt) => p.v > 0.5 && p.y < 1.01;
+  const seen = b.rh.v > 0.5 && b.lh.v > 0.5 && b.rk.v > 0.5 && b.lk.v > 0.5 && (inFrame(b.ra) || inFrame(b.la));
+  const leg = Math.max(b.ra.y - b.rh.y, b.la.y - b.lh.y, Math.abs(b.rs.x - b.ls.x) * b.aspect * 1.6, 0.12);
+  const ankles = b.ra.v > 0.4 && b.la.v > 0.4 ? (b.la.y - b.ra.y) / leg / 0.1 : 0; // + = the right one is higher
+  const knees = b.rk.v > 0.4 && b.lk.v > 0.4 ? (b.lk.y - b.rk.y) / leg / 0.11 : 0;
+  const d = Math.abs(ankles) > Math.abs(knees) ? ankles : knees;
+  return { right: Math.max(0, d), left: Math.max(0, -d), seen };
 }
 
 /** The angle of an arm for the puppet: 0 = straight up, +90deg = out to the screen's right. */

@@ -6,11 +6,11 @@ import { kidsApi } from '../api/client';
 import type { GameComponentProps, GameConfigValues, GamePlayState } from '../types';
 import { getGame } from './registry';
 import GameSettingsSheet from './GameSettingsSheet';
-import { PoseEye, armAngle, handsUp } from './balloon-hands/pose';
+import { PoseEye, armAngle, handsUp, legLift } from './balloon-hands/pose';
 import type { Body, Hands } from './balloon-hands/pose';
 import { useBalloonSound } from './balloon-hands/sound';
-import { FIST, HeroFilm, IDLE_URL, liftOf } from './balloon-hands/hero';
-import type { Side } from './balloon-hands/hero';
+import { HeroFilm, IDLE_URL, TIP, liftOf } from './balloon-hands/hero';
+import type { Limb, Side } from './balloon-hands/hero';
 import titleArt from './balloon-hands/art/title.webp';
 import bRed from './balloon-hands/art/balloon-red.webp';
 import bBlue from './balloon-hands/art/balloon-blue.webp';
@@ -25,6 +25,8 @@ import './balloon-hands.css';
  * device only, nothing is recorded); a superhero does what the child does, with the same hand (right = HIS own right).
  * A balloon rises, the voice says "raise your RIGHT hand", the child raises it and
  * the balloon pops. The wrong hand gets a gentle "oops" and the right side lights up.
+ * The same with the feet: a round is hands, feet, or both kinds mixed. Every balloon asks for ONE
+ * limb, and then only that kind is looked at (in a foot turn the hands are ignored, and the other way round).
  * Errorless: reminders, then the hero shows the move; an adult can tap the balloon.
  *
  * Prompt fading by level: 1 = the balloon on that side + the right side glows + a glowing gold
@@ -55,36 +57,58 @@ export const LEVEL_NAMES: Record<number, string> = {
 export const PASS_RULE = 'סבב עובר = 80% מהבלונים בפעם הראשונה, בלי עזרה. שני סבבים עוברים ברצף = עולים רמה.';
 const PASSES_TO_LEVEL = 2;
 
-interface RoundLog { at: string; level: number; n: number; first: number; help: number }
+type Moves = 'hands' | 'feet' | 'both';
+const MOVES: { id: Moves; label: string; icon: string }[] = [
+  { id: 'hands', label: 'ידיים', icon: '✋' },
+  { id: 'feet', label: 'רגליים', icon: '🦶' },
+  { id: 'both', label: 'גם וגם', icon: '✋🦶' },
+];
+/** one balloon: which limb, which side */
+interface Trial { limb: Limb; side: Side }
+
+interface RoundLog { at: string; moves?: Moves; level: number; n: number; first: number; help: number }
 interface SavedState {
   level?: number;
   streak?: number;
+  /** what was played last; level + streak above are the hands', the other two have their own */
+  moves?: Moves;
+  modes?: Partial<Record<Moves, { level: number; streak: number }>>;
   tutorialSeen?: boolean;
   history?: RoundLog[];
   stats?: { rounds?: number; balloons?: number };
 }
 
-interface Balloon { key: number; side: Side; spot: 'right' | 'left' | 'mid'; art: string; state: 'rising' | 'float' | 'pop' }
+interface Balloon { key: number; limb: Limb; side: Side; spot: 'right' | 'left' | 'mid'; art: string; state: 'rising' | 'float' | 'pop' }
 
-function makeSequence(n: number): Side[] {
-  const half = Array.from({ length: n }, (_, i) => (i % 2 ? 'left' : 'right') as Side);
+function makeSequence(n: number, moves: Moves): Trial[] {
+  const half = Array.from({ length: n }, (_, i): Trial => ({
+    side: i % 2 ? 'left' : 'right',
+    limb: moves === 'both' ? (i % 4 < 2 ? 'hand' : 'foot') : moves === 'feet' ? 'foot' : 'hand',
+  }));
+  const three = (i: number, k: 'side' | 'limb') => i >= 2 && half[i - 1][k] === half[i][k] && half[i - 2][k] === half[i][k];
   for (let k = 0; k < 50; k++) {
     for (let i = half.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [half[i], half[j]] = [half[j], half[i]]; }
-    if (!half.some((s, i) => i >= 2 && half[i - 1] === s && half[i - 2] === s)) break;
+    if (!half.some((_, i) => three(i, 'side') || (moves === 'both' && three(i, 'limb')))) break;
   }
   return half;
 }
 
-/** A body for tests and for the touch mode: hands up or down. */
-function fakeBody(h: { right: boolean; left: boolean }): Body {
+/** A body for tests: hands and feet up or down. */
+interface FakeMoves { right?: boolean; left?: boolean; footRight?: boolean; footLeft?: boolean }
+function fakeBody(h: FakeMoves): Body {
   const p = (x: number, y: number) => ({ x, y, v: 1 });
   return {
     rs: p(0.62, 0.5), ls: p(0.38, 0.5),
     rw: h.right ? p(0.68, 0.2) : p(0.66, 0.8),
     lw: h.left ? p(0.32, 0.2) : p(0.34, 0.8),
     nose: p(0.5, 0.35), aspect: 4 / 3,
+    rh: p(0.56, 0.65), lh: p(0.44, 0.65),
+    rk: h.footRight ? p(0.64, 0.74) : p(0.56, 0.78), lk: h.footLeft ? p(0.36, 0.74) : p(0.44, 0.78),
+    ra: h.footRight ? p(0.72, 0.82) : p(0.56, 0.92), la: h.footLeft ? p(0.28, 0.82) : p(0.44, 0.92),
   };
 }
+
+const callOf = (limb: Limb, side: Side) => `${limb === 'foot' ? 'רגל' : 'יד'} ${side === 'right' ? 'ימין' : 'שמאל'}!`;
 
 /* a debounced on/off: changes only after it has held for `need` seconds */
 interface Deb { v: boolean; t: number }
@@ -103,7 +127,9 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   const fixedLevel = ['1', '2', '3'].includes(String(config.level)) ? Number(config.level) : 0;
   const showCamera = config.showCamera === true;
   const saved = (state || {}) as unknown as SavedState;
-  const level = fixedLevel || Math.max(1, Math.min(3, Number(saved.level) || 1));
+  const [moves, setMoves] = useState<Moves>(() => (MOVES.some((m) => m.id === saved.moves) ? saved.moves! : 'hands'));
+  const progress = moves === 'hands' ? { level: Number(saved.level) || 1, streak: Number(saved.streak) || 0 } : saved.modes?.[moves] ?? { level: 1, streak: 0 };
+  const level = fixedLevel || Math.max(1, Math.min(3, Number(progress.level) || 1));
 
   const kidQuery = useQuery({
     queryKey: ['kid', kidId],
@@ -155,10 +181,13 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   const fxSide = useRef<Side>('right');
   const whoosh = useRef({ right: true, left: true, at: -9 });
   const camBox = useRef<HTMLDivElement | null>(null);
+  const movesRef = useRef(moves);
+  movesRef.current = moves;
+  const limb = useRef<Limb>(moves === 'feet' ? 'foot' : 'hand'); // the limb of this moment: the only one that is looked at
   const deb = useRef({ r: { v: false, t: 0 } as Deb, l: { v: false, t: 0 } as Deb, seen: { v: false, t: 0 } as Deb });
   const game = useRef({
     mode: 'idle' as 'idle' | 'ready' | 'rising' | 'ask' | 'pop',
-    t: 0, i: 0, seq: [] as Side[], wrong: false, armed: true, helped: false,
+    t: 0, i: 0, seq: [] as Trial[], wrong: false, armed: true, helped: false,
     saidDown: false, saidOne: false, oneT: 0, remind: 0, awayT: 0, awaySaid: -99,
     first: 0, help: 0, key: 1, goodAlt: 0, findT: 0, found: false,
   });
@@ -175,6 +204,11 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       .then(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, [hero]);
+
+  useEffect(() => {
+    if (moves !== 'feet') hero.need('hand'); else hero.drop('hand');
+    if (moves !== 'hands') hero.need('foot'); else hero.drop('foot');
+  }, [hero, moves]);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -225,23 +259,27 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
   }, [cam, fakeCam, sound, stopCamera]);
 
   /* ------------------------------ the round ------------------------------ */
+  /** a voice line of the current limb: the feet's lines are called foot-... */
+  const line = (name: string) => (limb.current === 'foot' ? `foot-${name}` : name);
   const sayCommand = useCallback((side: Side) => {
-    sound.say(side === 'right' ? g('right-m', 'right-f') : g('left-m', 'left-f'));
+    sound.say(line(side === 'right' ? g('right-m', 'right-f') : g('left-m', 'left-f')));
   }, [g, sound]);
 
   const finish = useCallback(() => {
     const G = game.current;
     G.mode = 'idle';
     const passed = G.first >= Math.ceil(total * 0.8);
-    const prevStreak = Number(saved.streak) || 0;
+    const prevStreak = Number(progress.streak) || 0;
     let streak = passed ? prevStreak + 1 : 0;
     let newLevel = levelRef.current;
     if (!fixedLevel && streak >= PASSES_TO_LEVEL && newLevel < 3) { newLevel += 1; streak = 0; }
-    const log: RoundLog = { at: new Date().toISOString(), level: levelRef.current, n: total, first: G.first, help: G.help };
+    const log: RoundLog = { at: new Date().toISOString(), moves, level: levelRef.current, n: total, first: G.first, help: G.help };
     const next: SavedState = {
       ...saved,
-      level: fixedLevel ? (Number(saved.level) || 1) : newLevel,
-      streak,
+      moves,
+      ...(moves === 'hands'
+        ? { level: fixedLevel ? progress.level : newLevel, streak }
+        : { modes: { ...saved.modes, [moves]: { level: fixedLevel ? progress.level : newLevel, streak } } }),
       tutorialSeen: true,
       history: [...(saved.history || []), log].slice(-30),
       stats: { rounds: (saved.stats?.rounds || 0) + 1, balloons: (saved.stats?.balloons || 0) + total },
@@ -254,11 +292,12 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     setPhase('end');
     sound.play('finale');
     sound.say('end', () => { if (newLevel > levelRef.current) sound.say('level-up'); });
-  }, [fixedLevel, onSaveState, saved, sound, total]);
+  }, [fixedLevel, moves, onSaveState, progress.level, progress.streak, saved, sound, total]);
 
   const nextTrial = useCallback(() => {
     const G = game.current;
     Object.assign(G, { mode: 'ready', t: 0, wrong: false, armed: true, helped: false, saidDown: false, saidOne: false, oneT: 0, remind: 0 });
+    limb.current = G.seq[G.i].limb;
     setBalloon(null);
     setGlow(null);
     setCaption(null);
@@ -267,7 +306,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
 
   const success = useCallback((helped: boolean) => {
     const G = game.current;
-    const side = G.seq[G.i];
+    const side = G.seq[G.i].side;
     G.mode = 'pop';
     G.t = 0;
     if (!G.wrong && !helped) G.first += 1;
@@ -279,15 +318,15 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     setCaption({ text: 'יופי!', side });
     setPopped(G.i + 1);
     sound.play('pop');
-    const line = side === 'right' ? (G.goodAlt % 2 ? 'good-right2' : 'good-right') : (G.goodAlt % 2 ? 'good-left2' : 'good-left');
+    const good = side === 'right' ? (G.goodAlt % 2 ? 'good-right2' : 'good-right') : (G.goodAlt % 2 ? 'good-left2' : 'good-left');
     G.goodAlt += 1;
     const left = total - (G.i + 1);
-    sound.say(line, left === 2 ? () => sound.say('soon') : undefined);
+    sound.say(line(good), left === 2 ? () => sound.say('soon') : undefined);
   }, [sound, total]);
 
   const wrong = useCallback(() => {
     const G = game.current;
-    const side = G.seq[G.i];
+    const side = G.seq[G.i].side;
     const other: Side = side === 'right' ? 'left' : 'right';
     G.wrong = true;
     G.armed = false;
@@ -295,13 +334,13 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     setArmFx({ side: other, kind: 'bad', key: G.key++ });
     setGlow(side);
     sound.play('oops');
-    sound.say(other === 'left' ? 'oops-left' : 'oops-right', () => sayCommand(side));
+    sound.say(line(other === 'left' ? 'oops-left' : 'oops-right'), () => sayCommand(side));
   }, [sayCommand, sound]);
 
   const startRound = useCallback(() => {
     clearLater();
     const G = game.current;
-    Object.assign(G, { i: 0, first: 0, help: 0, seq: makeSequence(total), goodAlt: 0 });
+    Object.assign(G, { i: 0, first: 0, help: 0, seq: makeSequence(total, movesRef.current), goodAlt: 0 });
     setPopped(0);
     setEndInfo(null);
     setPhase('play');
@@ -316,14 +355,21 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
 
     eyeRef.current?.tick(now);
     const body = fakeRef.current ?? eyeRef.current?.body ?? null;
-    const raw: Hands = handsUp(body);
+    const foot = limb.current === 'foot';
+    const legs = legLift(body);
     const D = deb.current;
+    // only the limb of this turn is read; a leg that is up stays up until it is clearly lower
+    const raw: Hands = foot ? { right: legs.right > (D.r.v ? 0.6 : 1), left: legs.left > (D.l.v ? 0.6 : 1), seen: legs.seen } : handsUp(body);
+    if (phaseRef.current === 'find' && movesRef.current === 'both') raw.seen = raw.seen && legs.seen;
     settle(D.r, raw.right, dt, 0.18, 0.2);
     settle(D.l, raw.left, dt, 0.18, 0.2);
     settle(D.seen, raw.seen, dt, 0.5, 1.5);
 
     /* the hero does what the child does */
     const ph = phaseRef.current;
+    if (ph === 'start' || ph === 'end') { // he shows what this round is about
+      limb.current = movesRef.current === 'feet' || (movesRef.current === 'both' && Math.floor(clock.current / (ph === 'start' ? 6 : 3.2)) % 2 === 1) ? 'foot' : 'hand';
+    }
     const lift: Record<Side, number> = { right: 0, left: 0 };
     (['right', 'left'] as Side[]).forEach((side) => {
       const demo = demoArm.current[side];
@@ -331,7 +377,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       else if (ph === 'start') lift[side] = side === 'right' && clock.current % 6 > 2 && clock.current % 6 < 4.4 ? UP : 0;
       else if (ph === 'end') lift[side] = Math.floor(clock.current / 1.6) % 2 === (side === 'right' ? 0 : 1) ? UP : 0;
       else if ((ph === 'find' || ph === 'play') && !touchRef.current && body) {
-        lift[side] = (side === 'right' ? D.r.v : D.l.v) ? UP : liftOf(armAngle(body, side));
+        lift[side] = (side === 'right' ? D.r.v : D.l.v) ? UP : foot ? Math.max(0, Math.min(1, legs[side] - 0.25)) : liftOf(armAngle(body, side));
       }
     });
     /* a whoosh as an arm goes up: once per raise, only when a raise is asked for */
@@ -344,14 +390,14 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         if (listening && clock.current - W.at > 0.6) { W.at = clock.current; sound.play('lift'); }
       }
     });
-    hero.step(dt, lift);
+    hero.step(dt, limb.current, lift);
     const cv = heroCv.current;
     if (cv) {
       hero.draw(cv);
       const H = cv.clientHeight;
       const place = (el: HTMLElement | SVGSVGElement | null, side: Side, turn: boolean) => {
         if (!el) return;
-        const { p, deg } = hero.wrist(side);
+        const { p, deg } = hero.joint(limb.current, side);
         el.style.transform = `translate(${cv.clientWidth / 2 + (p[0] - 0.5) * H * 0.5625}px, ${p[1] * H}px) translate(-50%, -50%)${turn ? ` rotate(${deg}deg)` : ''}`;
       };
       place(bandEl.current, 'right', true);
@@ -379,7 +425,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         G.awayT += dt;
         if (G.awayT > 1.2) {
           setAway(true);
-          if (clock.current - G.awaySaid > 9) { G.awaySaid = clock.current; sound.say('stand'); }
+          if (clock.current - G.awaySaid > 9) { G.awaySaid = clock.current; sound.say(line('stand')); }
         }
         return;
       }
@@ -389,7 +435,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     const r = touchRef.current ? false : D.r.v;
     const l = touchRef.current ? false : D.l.v;
     const lvl = levelRef.current;
-    const side = G.seq[G.i];
+    const side = G.seq[G.i].side;
 
     if (G.mode === 'ready') {
       if (!r && !l) {
@@ -397,20 +443,20 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         G.t = 0;
         setCaption(null);
         const spot = lvl === 1 ? side : 'mid';
-        setBalloon({ key: G.key++, side, spot, art: BALLOONS[(G.i + Math.floor(Math.random() * 2)) % BALLOONS.length], state: 'rising' });
+        setBalloon({ key: G.key++, limb: limb.current, side, spot, art: BALLOONS[(G.i + Math.floor(Math.random() * 2)) % BALLOONS.length], state: 'rising' });
         if (lvl === 1) setGlow(side);
         sound.play('rise');
       } else if (G.t > 2 && !G.saidDown) {
         G.saidDown = true;
-        setCaption({ text: 'ידיים למטה' });
-        sound.say('down');
+        setCaption({ text: foot ? 'רגליים על הרצפה' : 'ידיים למטה' });
+        sound.say(line('down'));
       }
     } else if (G.mode === 'rising') {
       if (G.t >= 1.1) {
         G.mode = 'ask';
         G.t = 0;
         setBalloon((b) => (b ? { ...b, state: 'float' } : b));
-        setCaption({ text: side === 'right' ? 'יד ימין!' : 'יד שמאל!', side });
+        setCaption({ text: callOf(limb.current, side), side });
         sayCommand(side);
       }
     } else if (G.mode === 'ask') {
@@ -423,11 +469,11 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
       } else G.oneT = 0;
       if (oth && !tgt && G.armed) wrong();
       if (!oth) G.armed = true;
-      // never stall: a reminder, the light, then the bear shows the move
+      // never stall: a reminder, the light, then the hero shows the move
       if (G.remind === 0 && G.t > 7) {
         G.remind = 1;
         setGlow(side);
-        sound.say(side === 'right' && lvl < 3 ? 'star-hint' : side === 'right' ? 'where-right' : 'where-left');
+        sound.say(line(side === 'right' && lvl < 3 ? 'star-hint' : side === 'right' ? 'where-right' : 'where-left'));
       } else if (G.remind === 1 && G.t > 14) {
         G.remind = 2;
         sayCommand(side);
@@ -482,8 +528,9 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     setCaption(null);
     if (touchRef.current) { startRound(); return; }
     game.current.found = false;
+    limb.current = movesRef.current === 'hands' ? 'hand' : 'foot'; // with feet in the round, the whole body must be seen
     setPhase('find');
-    sound.say('stand');
+    sound.say(line('stand'));
   }, [clearLater, sound, startRound]);
 
   useEffect(() => { if (cam === 'fail' && (phase === 'find')) setPhase('nocam'); }, [cam, phase]);
@@ -492,21 +539,23 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     sound.unlock();
     clearLater();
     setPhase('demo');
-    sound.say('howto');
-    const show = (side: Side, at: number) => {
-      later(at, () => { setBalloon({ key: game.current.key++, side, spot: side, art: side === 'right' ? bRed : bBlue, state: 'rising' }); setGlow(side); sound.play('rise'); });
+    sound.say(moves === 'both' ? 'both-howto' : moves === 'feet' ? 'foot-howto' : 'howto');
+    limb.current = moves === 'feet' ? 'foot' : 'hand';
+    const show = (what: Limb, side: Side, at: number) => {
+      later(at, () => { limb.current = what; setBalloon({ key: game.current.key++, limb: what, side, spot: side, art: side === 'right' ? bRed : bBlue, state: 'rising' }); setGlow(side); sound.play('rise'); });
       later(at + 1.1, () => setBalloon((b) => (b ? { ...b, state: 'float' } : b)));
-      later(at + 1.4, () => { demoArm.current[side] = UP; setCaption({ text: side === 'right' ? 'יד ימין!' : 'יד שמאל!', side }); });
+      later(at + 1.4, () => { demoArm.current[side] = UP; setCaption({ text: callOf(what, side), side }); });
       later(at + 1.9, () => { setBalloon((b) => (b ? { ...b, state: 'pop' } : b)); sound.play('pop'); fxSide.current = side; setArmFx({ side, kind: 'good', key: game.current.key++ }); setGlow(null); });
       later(at + 2.8, () => { demoArm.current[side] = null; setBalloon(null); setCaption(null); });
     };
-    show('right', 0.6);
-    show('left', 3.8);
+    show(moves === 'feet' ? 'foot' : 'hand', 'right', 0.6);
+    show(moves === 'hands' ? 'hand' : 'foot', 'left', 3.8);
     later(7.2, () => goFind());
   };
 
   const tapBalloon = () => {
     sound.unlock();
+    if (touchRef.current && balloon && balloon.spot !== 'mid') { tapSide(balloon.side); return; } // no camera: the balloon is on the side to tap
     if (phase === 'play' && game.current.mode === 'ask') success(true); // the adult's help
   };
 
@@ -515,7 +564,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     sound.unlock();
     const G = game.current;
     if (!touchRef.current || phase !== 'play' || G.mode !== 'ask') return;
-    if (side === G.seq[G.i]) { demoArm.current[side] = UP; later(1.2, () => { demoArm.current[side] = null; }); success(false); }
+    if (side === G.seq[G.i].side) { demoArm.current[side] = UP; later(1.2, () => { demoArm.current[side] = null; }); success(false); }
     else if (G.armed) { wrong(); later(1.2, () => { game.current.armed = true; }); }
   };
 
@@ -534,21 +583,31 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
     (window as unknown as Record<string, unknown>).BALLOON_HANDS = {
       get state() {
         const G = game.current;
-        return { phase: phaseRef.current, mode: G.mode, i: G.i, target: G.seq[G.i], first: G.first, help: G.help, seq: G.seq, cam, level: levelRef.current, costMs: eyeRef.current?.costMs ?? 0, body: !!eyeRef.current?.body, hands: handsUp(eyeRef.current?.body ?? null), hero: hero.info };
+        return { phase: phaseRef.current, mode: G.mode, i: G.i, target: G.seq[G.i]?.side, limb: G.seq[G.i]?.limb, looking: limb.current, moves: movesRef.current, first: G.first, help: G.help, seq: G.seq.map((t) => `${t.limb}-${t.side}`), cam, level: levelRef.current, costMs: eyeRef.current?.costMs ?? 0, body: !!eyeRef.current?.body, hands: handsUp(eyeRef.current?.body ?? null), legs: legLift(eyeRef.current?.body ?? null), hero: hero.info };
       },
-      /** pretend hands: {right, left} or null to give the camera back */
-      fake(h: { right: boolean; left: boolean } | null) { fakeRef.current = h ? fakeBody(h) : null; },
+      /** pretend hands and feet: {right, left, footRight, footLeft}, or null to give the camera back */
+      fake(h: FakeMoves | null) { fakeRef.current = h ? fakeBody(h) : null; },
       /** fast-forward the game's clock */
       ff(sec: number) { for (let t = 0; t < sec; t += 0.05) advanceRef.current(0.05, performance.now()); },
     };
   }, [cam, hero]);
 
   /* ------------------------------ drawing ------------------------------ */
-  // the balloon waits right above the raised fist, so the hero really pops it
+  // the balloon waits right above the raised fist (or boot), so the hero really pops it;
+  // in the middle: above his head for a hand, between his boots for a foot
   const balloonH = size.h * 0.13;
   const balloonStyle = (b: Balloon): React.CSSProperties => {
-    const x = b.spot === 'mid' ? 0.5 : FIST[b.spot][0];
-    return { left: picX(x), top: size.h * (b.spot === 'mid' ? 0.29 : 0.235) - balloonH, height: balloonH };
+    const edge = balloonH * 0.38; // half a balloon: never cut by the edge of a narrow phone
+    const x = b.spot === 'mid' ? size.w / 2 : Math.max(edge, Math.min(size.w - edge, picX(TIP[b.limb][b.spot][0])));
+    const bottom = b.limb === 'foot' ? (b.spot === 'mid' ? 0.8 : TIP.foot[b.spot][1] - 0.02) : b.spot === 'mid' ? 0.29 : 0.235;
+    return { left: x, top: size.h * bottom - balloonH, height: balloonH };
+  };
+  const legsNeeded = moves !== 'hands';
+  const pickMoves = (m: Moves) => {
+    sound.unlock();
+    sound.play('tap');
+    setMoves(m);
+    onSaveState({ ...saved, moves: m } as unknown as GamePlayState);
   };
   const bandOn = level < 3;
   const showCamBox = phase === 'find' || (showCamera && phase === 'play' && !touchMode);
@@ -610,6 +669,11 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         {phase === 'start' && (
           <div className="bh-start">
             <img className="bh-title" src={titleArt} alt="ימין ושמאל" draggable={false} />
+            <div className="bh-moves" role="group" aria-label="במה משחקים">
+              {MOVES.map((m) => (
+                <button key={m.id} className={moves === m.id ? 'is-on' : ''} aria-pressed={moves === m.id} onClick={() => pickMoves(m.id)}><span>{m.icon}</span>{m.label}</button>
+              ))}
+            </div>
             <button className="bh-play" onClick={onPlay}>{g('בוא נשחק', 'בואי נשחק')}</button>
           </div>
         )}
@@ -626,8 +690,8 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
 
         {phase === 'find' && (
           <div className="bh-find">
-            <div className="bh-find-text">{seenFlash ? 'הגיבור רואה אותך!' : cam === 'loading' ? 'פותחים את המצלמה...' : 'עומדים מול המסך'}</div>
-            <div className="bh-find-adult">למבוגר: הטאבלט עומד, הילד במרחק 1-2 מטר, רואים ראש, כתפיים וידיים. התמונה לא נשמרת ולא נשלחת.</div>
+            <div className="bh-find-text">{seenFlash ? 'הגיבור רואה אותך!' : cam === 'loading' ? 'פותחים את המצלמה...' : legsNeeded ? 'עומדים קצת רחוק' : 'עומדים מול המסך'}</div>
+            <div className="bh-find-adult">למבוגר: הטאבלט עומד, {legsNeeded ? 'הילד במרחק 2-3 מטר, רואים את כל הגוף עד כפות הרגליים.' : 'הילד במרחק 1-2 מטר, רואים ראש, כתפיים וידיים.'} התמונה לא נשמרת ולא נשלחת.</div>
             <button className="bh-link" onClick={() => { setTouchMode(true); touchRef.current = true; stopCamera(); startRound(); }}>לשחק בלי מצלמה</button>
           </div>
         )}
@@ -635,7 +699,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
         {phase === 'nocam' && (
           <div className="bh-panel">
             <div className="bh-panel-q">המצלמה לא נפתחה</div>
-            <div className="bh-panel-note">צריך לאשר לדפדפן גישה למצלמה. אפשר גם לשחק בנגיעה: נוגעים בצד של היד.</div>
+            <div className="bh-panel-note">צריך לאשר לדפדפן גישה למצלמה. אפשר גם לשחק בנגיעה: נוגעים בצד הנכון.</div>
             <div className="bh-panel-row">
               <button className="bh-btn" onClick={() => { sound.unlock(); startCamera(); setPhase('find'); game.current.found = false; }}>לנסות שוב</button>
               <button className="bh-btn is-main" onClick={() => { sound.unlock(); setTouchMode(true); touchRef.current = true; startRound(); }}>לשחק בנגיעה</button>
@@ -643,7 +707,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
           </div>
         )}
 
-        {away && phase === 'play' && <div className="bh-away">איפה {g('אתה', 'את')}? עומדים מול המסך</div>}
+        {away && phase === 'play' && <div className="bh-away">איפה {g('אתה', 'את')}? {legsNeeded ? 'עומדים קצת רחוק, שיראו את הרגליים' : 'עומדים מול המסך'}</div>}
 
         {phase === 'end' && endInfo && (
           <div className="bh-end">
@@ -674,7 +738,7 @@ export default function BalloonHands({ config, state, canEdit, onSaveState, onSa
           {canEdit && phase === 'start' && <button className="bh-round" onClick={() => setShowSettings(true)} aria-label="הגדרות">⚙</button>}
         </div>
         {phase === 'start' && canEdit && (
-          <div className="bh-level-tag">רמה {level}: {LEVEL_NAMES[level]}{!fixedLevel && level < 3 ? ` · ${Number(saved.streak) || 0}/${PASSES_TO_LEVEL} לרמה הבאה` : ''}</div>
+          <div className="bh-level-tag">רמה {level}: {LEVEL_NAMES[level]}{!fixedLevel && level < 3 ? ` · ${Number(progress.streak) || 0}/${PASSES_TO_LEVEL} לרמה הבאה` : ''}</div>
         )}
       </div>
 

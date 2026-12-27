@@ -8,10 +8,18 @@
 import film from './hero-film.json';
 
 export type Side = 'right' | 'left';
+/** what moves: a hand or a foot, never both */
+export type Limb = 'hand' | 'foot';
 type P = [number, number];
 interface Clip { n: number; raise: number; wrist: P[]; up: P; fist: P; ang: number[] }
-const FILM = film as unknown as { right: Clip; left: Clip; idle: { right: P; left: P } };
-export const FIST: Record<Side, P> = { right: FILM.right.fist, left: FILM.left.fist };
+const FILM = film as unknown as Record<string, Clip>;
+const IDLE = (film as unknown as { idle: Record<string, P> }).idle;
+const clipKey = (limb: Limb, side: Side) => (limb === 'foot' ? `foot-${side}` : side);
+/** the fist / the boot when it is fully up */
+export const TIP: Record<Limb, Record<Side, P>> = {
+  hand: { right: FILM.right.fist, left: FILM.left.fist },
+  foot: { right: FILM['foot-right'].fist, left: FILM['foot-left'].fist },
+};
 
 const URLS: Record<string, string> = {};
 Object.entries(import.meta.glob('./art/hero/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
@@ -28,22 +36,42 @@ export function liftOf(angle: number | null): number {
 export class HeroFilm {
   private img: Record<string, HTMLImageElement> = {};
   private side: Side = 'right';
+  private limb: Limb = 'hand';
+  private asked: Partial<Record<Limb, boolean>> = {};
   /** 0 = arms down, 1..n = the motion, n+1 = the arm fully up */
   private pos = 0;
   private drawn = '';
 
   /** Resolves when the first picture can be shown; the motion keeps loading behind it. */
-  async load() {
-    const get = (k: string) => { const i = new Image(); i.src = URLS[k]; return i.decode().then(() => { this.img[k] = i; this.drawn = ''; }).catch(() => {}); };
-    await get('idle');
-    void Promise.all(Object.keys(URLS).filter((k) => k !== 'idle').map(get));
+  async load() { await this.get('idle'); }
+
+  /** Loads the hands' or the feet's motion, once - only what this round uses (phones have little memory). */
+  need(limb: Limb) {
+    if (this.asked[limb]) return;
+    this.asked[limb] = true;
+    Object.keys(URLS).filter((k) => k !== 'idle' && k.includes('foot') === (limb === 'foot')).forEach((k) => void this.get(k));
+  }
+
+  /** Lets go of a motion this round does not use. */
+  drop(limb: Limb) {
+    if (!this.asked[limb]) return;
+    this.asked[limb] = false;
+    Object.keys(this.img).filter((k) => k !== 'idle' && k.includes('foot') === (limb === 'foot')).forEach((k) => { delete this.img[k]; });
+  }
+
+  private get(k: string) {
+    const i = new Image();
+    i.src = URLS[k];
+    return i.decode().then(() => { this.img[k] = i; this.drawn = ''; }).catch(() => {});
   }
 
   /** `lift` per side, 0..1; 2 = fully up. */
-  step(dt: number, lift: Record<Side, number>) {
+  step(dt: number, limb: Limb, want: Record<Side, number>) {
+    if (this.pos <= 0) this.limb = limb;
+    const lift = this.limb === limb ? want : { right: 0, left: 0 }; // the other limb comes down first
     const other: Side = this.side === 'right' ? 'left' : 'right';
     if (this.pos <= 0 && lift[other] > lift[this.side]) this.side = other;
-    const c = FILM[this.side];
+    const c = FILM[clipKey(this.limb, this.side)];
     const l = lift[this.side];
     // the other hand is the one that is up now: bring this one down first
     const target = l < 0.05 || (lift[other] >= 2 && l < 2) ? 0 : l >= 2 ? c.n + 1 : l * c.raise * 0.72;
@@ -51,22 +79,29 @@ export class HeroFilm {
     else if (this.pos > target) this.pos = Math.max(target, this.pos - dt * (this.pos > c.raise ? 90 : 46));
   }
 
-  /** Where a wrist is now (0..1 of the picture) and how the forearm leans (degrees, 0 = up). */
-  wrist(side: Side): { p: P; deg: number } {
+  /** Where a wrist / an ankle is now (0..1 of the picture) and how a band around it is turned (degrees). */
+  joint(limb: Limb, side: Side): { p: P; deg: number } {
+    if (limb === 'foot') {
+      const s = side === 'right' ? 1 : -1;
+      const k = clipKey('foot', side), f = FILM[k], j = Math.round(this.pos);
+      if (this.limb !== 'foot' || side !== this.side || j <= 0) return { p: IDLE[k], deg: 0 };
+      return j > f.n ? { p: f.up, deg: s * f.ang[f.n - 1] } : { p: f.wrist[j - 1], deg: s * f.ang[j - 1] };
+    }
     const sign = side === 'right' ? -1 : 1;
     const i = Math.round(this.pos);
-    if (side !== this.side || i <= 0) return { p: FILM.idle[side], deg: sign * 172 };
+    if (this.limb !== 'hand' || side !== this.side || i <= 0) return { p: IDLE[side], deg: sign * 172 };
     const c = FILM[side];
     if (i > c.n) return { p: c.up, deg: sign * 6 };
     return { p: c.wrist[i - 1], deg: sign * c.ang[i - 1] };
   }
 
-  get info() { return { side: this.side, pos: +this.pos.toFixed(1), n: FILM[this.side].n, loaded: Object.keys(this.img).length, all: Object.keys(URLS).length }; }
+  get info() { return { limb: this.limb, side: this.side, pos: +this.pos.toFixed(1), n: FILM[clipKey(this.limb, this.side)].n, loaded: Object.keys(this.img).length, all: Object.keys(URLS).length }; }
 
   draw(cv: HTMLCanvasElement) {
-    const c = FILM[this.side];
+    const clip = clipKey(this.limb, this.side);
+    const c = FILM[clip];
     let i = Math.round(this.pos);
-    const name = (k: number) => (k <= 0 ? 'idle' : k > c.n ? `up-${this.side}` : `${this.side}-${String(k - 1).padStart(2, '0')}`);
+    const name = (k: number) => (k <= 0 ? 'idle' : k > c.n ? `up-${clip}` : `${clip}-${String(k - 1).padStart(2, '0')}`);
     while (i > 0 && !this.img[name(i)]) i -= 1; // still loading: the nearest picture we have
     const im = this.img[name(i)];
     const key = `${name(i)}|${cv.width}x${cv.height}`;
