@@ -18,7 +18,7 @@ a tutorial, and PLAY it as a phone before anyone sees it. Never skip a step.
 
 ## 0. Setup (every time, seconds)
 - **The repo**: `c:\workspace\aba\aba-boards` (git root, branch `master`). Other sessions work here too: `git status`
-  first, touch only your own files, **never commit or push unless Shlomi asks**. Never change `c:\workspace\BoostMind`
+  first, touch only your own files, **commit + push your own files with every deploy** (his rule, 2026-12-27). Never change `c:\workspace\BoostMind`
   (reading is fine).
 - **The app**: `therapy-center-v2/` (React 19 + TS + Vite + react-query, the live `/therapy` since 2026-11-04). The old
   `therapy-center/` is `/therapy-classic` - don't build there.
@@ -217,7 +217,7 @@ settings sheet has one line per setting explaining it.
 - Per-kid pictures: `node scripts/games/kid-assets.mjs put ...` (check them with `list`).
 - Deploy: client only = `node deploy.js` from `aba-boards/` (Firebase Hosting); a server change = `bash deploy.sh` in
   `server/` (Cloud Run - it prints "Deployment complete!" even on failure: look for ERROR). Claude has standing
-  permission to deploy once verified; never commit/push unasked.
+  permission to deploy once verified; commit + push with every deploy.
 - Verify live on a phone size: open the kid's game on startdoing.co.il and play a round.
 
 ## Several games at once - sub-agents

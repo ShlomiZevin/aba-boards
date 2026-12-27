@@ -135,7 +135,7 @@ export const GAMES: GameDefinition[] = [
     bg: '#23457c',
     icon: '🦸',
     cover: balloonHandsCover,
-    hideFromTherapists: true,
+    adminOnlyWhenOff: true,
     description: 'משחק תנועה מול המצלמה: גיבור על עושה מה שהילד עושה, באותו צד. עולה בלון, מרימים יד או רגל, עושים צעד או קופצים לצד הנכון - והבלון מתפוצץ. לומדים ימין ושמאל. המצלמה עובדת רק במכשיר, שום דבר לא נשמר ולא נשלח.',
     settings: [
       { key: 'balloons', type: 'number', label: 'כמה בלונים בסבב', min: 4, max: 12, default: 8 },

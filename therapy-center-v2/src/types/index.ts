@@ -603,8 +603,8 @@ export interface GameDefinition {
   bg?: string;
   /** painted card art for the games room (4:3); the emoji icon is used when there is none */
   cover?: string;
-  /** therapists don't see it; the centre's admins do, and the parents of a kid it is switched on for */
-  hideFromTherapists?: boolean;
+  /** while it is off for a kid only the centre's admins see it; once on, everyone around the kid does */
+  adminOnlyWhenOff?: boolean;
 }
 
 /** The contract every game component implements. */

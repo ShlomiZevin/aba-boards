@@ -100,7 +100,8 @@ export default function GamePage() {
     if (kidId) navigate(links.kidDetail(kidId));
   }, [navigate, links, kidId]);
 
-  if (!def || !Component || (def.hideFromTherapists && isTherapistView)) {
+  const isOff = !entry || entry.enabled === false;
+  if (!def || !Component || (def.adminOnlyWhenOff && kid && isOff && (isParentView || isTherapistView))) {
     return <div className="empty-state"><p>המשחק לא נמצא.</p></div>;
   }
   if (kidQuery.isLoading || stateQuery.isLoading) {
