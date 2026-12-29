@@ -1,11 +1,12 @@
-// מודעות דרושים - Michal's (super admin) "therapist wanted" ads, like the one she loved (Petah Tikva twins).
+// מודעות דרושים - Michal's (super admin) "therapist wanted" ads. The template is her Ramat Gan ad (2026-12-29):
+// mint page, the photo in the top-right corner, a blue ribbon, a heart sticker, two green boxes.
 // The hard part of such a poster is Hebrew typography: an image model writes it beautifully but glitches once
 // there is a lot of text. So the work is split:
 //   - Claude turns her free words into the ad's fields (headline, place, sticker, boxes, contact...);
-//   - Piko (GPT Image) paints ONLY the picture: illustrated children, no text at all;
+//   - Piko (GPT Image) makes ONLY the picture: a realistic photo of a child by default, no text at all;
 //   - the app lays every word out over a fixed design with real Hebrew fonts, so text is always right and
 //     every word can be fixed with a tap. Saved as a picture (WhatsApp) or printed, on the client.
-// No real child's photo goes into an ad: the children are always painted.
+// No real child's photo goes into an ad: the child is always made by the image model.
 //
 // Firestore:
 //   studioAds/{id} = { adminId, request, layout, palette, fields{}, imagePrompt, image{status,jobId,imageId}, note, usd, createdAt, updatedAt }
@@ -20,13 +21,14 @@ const MODEL = 'claude-sonnet-5-5';
 const ADS = 'studioAds';
 const IMAGES = 'adImages';
 const LAYOUTS = ['poster', 'story', 'square'];
-const PALETTES = ['rose', 'sky', 'mint', 'sun', 'teal', 'lavender', 'coral', 'navy', 'gold', 'berry'];
+const PALETTES = ['meadow', 'rose', 'sky', 'mint', 'sun', 'teal', 'lavender', 'coral', 'navy', 'gold', 'berry'];
 const IMAGE_SETUP = { model: 'flare', size: 'portrait', quality: 'medium' };
 // The look (art style + place) is hers to change in words; the rules after it always hold.
-const DEFAULT_LOOK = 'Soft warm painterly children\'s-book illustration, gentle light, pastel colours, a cosy bright playroom '
-  + 'with a soft rainbow on the wall, shelves with toys and a plant, shallow depth of field';
-const PICTURE_RULES = 'The children smile naturally and look happy and loved. Portrait framing, the children in the centre '
-  + 'with some room above their heads. Absolutely no text, letters, numbers, logos or signs anywhere in the picture.';
+const DEFAULT_LOOK = 'A bright, natural, realistic photograph, soft daylight, a cosy light playroom with white walls and soft '
+  + 'pastel toys, the background softly blurred (shallow depth of field), warm and clean like a good stock photo';
+const PICTURE_RULES = 'The children smile naturally and look happy and loved. Portrait framing, the children a little to the right '
+  + 'of centre, from the chest up, some room above their heads, a plain light background on the left. Plain clothes without '
+  + 'prints. Absolutely no text, letters, numbers, logos or signs anywhere in the picture.';
 // Emoji every phone and computer draws (newer ones show as an empty box on some screens).
 const ICONS = ['📅','🗓️','🕒','⏰','🌱','🌳','👥','🤝','🏠','🧩','📖','📚','✏️','📝','✋','💪','🎨','🎵','🎲','⚽','🧸','🍎',
   '🍽️','🛁','👕','🦷','🗣️','💬','❤️','💗','⭐','🌟','✨','🎯','🧠','😊','🙌','👍','🌈','🎈','🏫','🚌','🎓','⚖️','🔁','💼','📍','☀️','🌙'];
@@ -56,19 +58,20 @@ async function ask(prompt, maxTokens = 3000) {
   try { return JSON.parse(m[0]); } catch { throw new AdsError(500, 'לא הצלחתי להבין את הבקשה. נסי שוב.'); }
 }
 
-// The ad she loved, as fields: the model of tone, length and structure.
+// Her template ad (Ramat Gan, 2026-12-29), as fields: the model of tone, length and structure.
 const EXAMPLE = {
-  kicker: 'דרושה', role: 'תרפיסטית', sub: 'לתוכנית ביתית', place: 'בפתח תקווה',
-  tagline: 'משרה עם משמעות, חום ולב גדול', sticker: 'לתאומות מתוקות בנות 6',
-  intro: 'לתוכנית ביתית חמה ומשפחתית בפתח תקווה, לשתי תאומות מתוקות בנות 6, דרושה מישהי רגישה, אחראית ונעימה, שרוצה להיות חלק מתהליך משמעותי וארוך טווח.',
-  homeLine: 'התוכנית מתקיימת בבית המשפחה בפתח תקווה, בליווי והדרכה של מנתחת התנהגות.',
-  band: 'אנחנו מחפשים את האחת שתיכנס ללב ולצוות, ותמשיך איתנו בדרך.',
+  kicker: 'דרושה', role: 'תרפיסטית', sub: 'לתוכנית ביתית', place: 'ברמת גן',
+  tagline: 'לילד מתוק בן 8, על הרצף האוטיסטי ברמת גן', sticker: 'לילד מתוק בן 8 עולה לכיתה ב׳',
+  intro: 'לילד מתוק בן 8, על הרצף האוטיסטי, דרושה תרפיסטית רגישה, אחראית ונעימה, שרוצה להיות חלק מתהליך משמעותי וארוך טווח.',
+  homeLine: 'התוכנית מתקיימת בבית המשפחה ברמת גן, בליווי והדרכה של מנתחת התנהגות.',
+  band: 'אנחנו מחפשים מישהי עם לב, סבלנות ורצון ללמוד ולצמוח איתנו בדרך.',
   scopeTitle: 'היקף המשרה',
-  scope: [{ icon: '📅', title: 'מינימום פעמיים בשבוע', text: '' }, { icon: '👥', title: 'אחת לשבועיים', text: 'מתקיימת הדרכת צוות מקצועית עם מנתחת התנהגות.' }],
-  worksTitle: 'העבודה כוללת', worksLead: 'קידום הבנות בתחומי החיים השונים:',
-  works: [{ icon: '🧩', label: 'משחק' }, { icon: '📖', label: 'למידה' }, { icon: '✋', label: 'מוטוריקה עדינה וגסה' }, { icon: '🪥', label: 'מיומנויות יומיומיות' }],
+  scope: [{ icon: '📅', title: 'פעמיים בשבוע', text: '' }, { icon: '☀️', title: 'בשעות אחר הצהריים', text: '' },
+    { icon: '👥', title: 'אחת לשבועיים', text: 'מתקיימת הדרכת צוות מקצועית עם מנתחת התנהגות.' }],
+  worksTitle: 'העבודה כוללת', worksLead: 'קידום מיומנויות בתחומי החיים השונים:',
+  works: [{ icon: '🧩', label: 'משחק' }, { icon: '📖', label: 'למידה' }, { icon: '🤝', label: 'מיומנויות חברתיות ותקשורתיות' }, { icon: '✋', label: 'מוטוריקה, עצמאות ומיומנויות יום־יום' }],
   suits: 'מתאים למישהי עם לב גדול, סבלנות, רצון ללמוד ויכולת להתחייב לתהליך משמעותי.', suitsHighlight: 'לב גדול',
-  contactLabel: 'לפרטים נוספים:', contactName: 'מיכל', phone: '',
+  contactLabel: 'לפרטים נוספים:', contactName: 'מיכל', phone: '054-2801162',
 };
 
 const RULES = `You write "therapist wanted" ads (מודעות דרושים) for Michal, a behaviour analyst (מנתחת התנהגות) in Israel who runs
@@ -86,18 +89,20 @@ Rules:
   Icons ONLY from this list: ${ICONS.join(' ')}
 - "suitsHighlight": 1-3 words that appear exactly inside "suits".
 - "contactName" / "phone": what she gave; else the contact from her previous ad (given below); else "".
-- "imagePrompt": English, ONE sentence describing only the children to paint, true to the ad: how many, age, girl/boy,
-  e.g. "A sweet smiling 4-year-old girl with light brown hair in pigtails, hugging a soft toy". Never a real person.
-- "look": English, the picture's art style and place. By default exactly: "${DEFAULT_LOOK}". Change it only when she
-  asks (realistic photo, watercolour, a garden, a park...).
-- "palette": rose (pinks and purple, like the example) | sky (blues) | mint (greens) | sun (warm orange) | teal (turquoise)
-  | lavender (purple) | coral (coral / peach) | navy (dark blue with gold) | gold (gold and black) | berry (raspberry / magenta). rose by default.
+- "tagline" is the ribbon under the title: the child and the place in one line, like the example.
+- "imagePrompt": English, ONE sentence describing only the children in the picture, true to the ad: how many, age, girl/boy,
+  what they hold, e.g. "A sweet smiling 4-year-old girl with light brown hair in pigtails, holding a wooden rainbow toy".
+  Never a real person.
+- "look": English, the picture's style and place. By default exactly: "${DEFAULT_LOOK}". Change it only when she
+  asks (an illustration, watercolour, a garden, a park...).
+- "palette": meadow (her template: mint page, blue and green - the default) | rose (pinks and purple) | sky (blues) | mint (greens) | sun (warm orange) | teal (turquoise)
+  | lavender (purple) | coral (coral / peach) | navy (dark blue with gold) | gold (gold and black) | berry (raspberry / magenta). meadow by default.
 - "colors": null, unless she asks for colours none of the palettes give (her logo's colours, a specific shade, "יותר כהה"):
   then {"accent":"#hex" (titles, highlights), "band":"#hex" (the strong band, dark enough for white text), "bg":"#hex"
   (the page, very light)}. Picking a palette sets "colors" back to null.
 - "note": one short Hebrew sentence to Michal (feminine) about what you did, e.g. what was missing and left out.`;
 
-const SHAPE = `Answer ONLY with JSON: {"fields":{...same keys as the example...},"imagePrompt":"...","look":"...","palette":"rose","colors":null,"note":"..."}`;
+const SHAPE = `Answer ONLY with JSON: {"fields":{...same keys as the example...},"imagePrompt":"...","look":"...","palette":"meadow","colors":null,"note":"..."}`;
 
 const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -111,7 +116,7 @@ function normaliseFields(f, prev = {}) {
     band: pick('band', 130), scopeTitle: pick('scopeTitle', 30) || 'היקף המשרה',
     scope: list(f.scope ?? prev.scope, 3, s => (s && s.title ? { icon: icon(s.icon), title: clean(s.title, 40), text: clean(s.text, 90) } : null)),
     worksTitle: pick('worksTitle', 30) || 'העבודה כוללת', worksLead: pick('worksLead', 60),
-    works: list(f.works ?? prev.works, 6, w => (w && w.label ? { icon: icon(w.icon), label: clean(w.label, 30) } : null)),
+    works: list(f.works ?? prev.works, 6, w => (w && w.label ? { icon: icon(w.icon), label: clean(w.label, 44) } : null)),
     suits: pick('suits', 170), suitsHighlight: pick('suitsHighlight', 30),
     contactLabel: pick('contactLabel', 30) || 'לפרטים נוספים:', contactName: pick('contactName', 30), phone: pick('phone', 20),
   };
@@ -188,7 +193,7 @@ async function create(req, { request }) {
   const now = new Date();
   const doc = {
     adminId: req.adminId, request: text, layout: 'poster',
-    palette: PALETTES.includes(out.palette) ? out.palette : 'rose',
+    palette: PALETTES.includes(out.palette) ? out.palette : 'meadow',
     colors: normaliseColors(out.colors), look: clean(out.look, 400) || DEFAULT_LOOK,
     fields: normaliseFields(out.fields), imagePrompt: clean(out.imagePrompt, 400) || 'A sweet smiling young child',
     note: clean(out.note, 300), image: { status: 'wait' }, usd: 0, createdAt: now, updatedAt: now,
@@ -216,7 +221,7 @@ Colours: a palette name when one fits, else "colors". The picture: change "image
 (style, place) to what she asked, and set "newPicture": true whenever the picture should change - another picture,
 different children, another style or place, "יותר ריאליסטי", "בגינה". Text or colour changes alone keep the picture.
 "note": one short Hebrew sentence (feminine) on what you changed.
-Answer ONLY with JSON: {"fields":{...},"imagePrompt":"...","look":"...","palette":"rose","colors":null,"newPicture":false,"note":"..."}`);
+Answer ONLY with JSON: {"fields":{...},"imagePrompt":"...","look":"...","palette":"meadow","colors":null,"newPicture":false,"note":"..."}`);
   const patch = {
     fields: normaliseFields(out.fields, d.fields),
     palette: PALETTES.includes(out.palette) ? out.palette : d.palette,

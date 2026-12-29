@@ -101,7 +101,8 @@ export async function snapshot(node: HTMLElement, o: { width: number; height: nu
 
   node.classList.add('snap-noimg');
   let canvas: HTMLCanvasElement;
-  try { canvas = await toCanvas(node, { ...opts, backgroundColor: '#ffffff' }); } finally { node.classList.remove('snap-noimg'); }
+  const bg = getComputedStyle(node).backgroundColor;
+  try { canvas = await toCanvas(node, { ...opts, backgroundColor: bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : '#ffffff' }); } finally { node.classList.remove('snap-noimg'); }
   const ctx = canvas.getContext('2d')!;
   const nr = node.getBoundingClientRect();
   const sx = (canvas.width / pr) / nr.width; // the node may be laid out at its export size already (then 1)

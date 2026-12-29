@@ -21,6 +21,7 @@ const LAYOUTS: { id: AdLayout; label: string; hint: string }[] = [
   { id: 'square', label: 'ריבוע', hint: 'פוסט קצר' },
 ];
 const PALETTES: { id: AdPalette; label: string; dot: string }[] = [
+  { id: 'meadow', label: 'מנטה וכחול', dot: 'linear-gradient(135deg, #5DAA6C 50%, #2E7CC6 50%)' },
   { id: 'rose', label: 'ורוד', dot: '#E0607E' },
   { id: 'sky', label: 'כחול', dot: '#2F8FCB' },
   { id: 'mint', label: 'ירוק', dot: '#3FA36B' },
@@ -180,7 +181,7 @@ function AdView({ id }: { id: string }) {
     await document.fonts.ready;
     const [w, h] = SIZE[ad.layout];
     const node = exportRef.current.firstElementChild as HTMLElement;
-    return snapshot(node, { width: w, height: h, pixelRatio, fontEmbedCSS: await adFontCss(), topSelector: '.ad-sticker' });
+    return snapshot(node, { width: w, height: h, pixelRatio, fontEmbedCSS: await adFontCss(), topSelector: '.ad-sticker, .ad-fade' });
   }
 
   const [ready, setReady] = useState<File[] | null>(null); // made, waiting for one more tap (iPhone)
@@ -349,18 +350,21 @@ function AdSheet({ ad, picture, drawing, onEdit, exportSize }: {
 
   const pic = (
     <div className="ad-pic">
-      {picture ? <img src={picture} alt="" /> : <span className={`ad-pic-wait ${drawing ? 'is-busy' : ''}`}>{drawing ? 'מציירת…' : ''}</span>}
-      {f.sticker && <E k="sticker" className="ad-sticker" as="span">{f.sticker}</E>}
+      <div className="ad-pic-frame">
+        {picture ? <img src={picture} alt="" /> : <span className={`ad-pic-wait ${drawing ? 'is-busy' : ''}`}>{drawing ? 'מציירת…' : ''}</span>}
+      </div>
+      {picture && <div className="ad-fade" aria-hidden="true" />}
+      {f.sticker && <E k="sticker" className="ad-sticker" as="span"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5s-8.6-5-10.6-10C-.2 6.2 2.4 1.6 6.6 1.6c2.3 0 4 1.3 5.4 3.2 1.4-1.9 3.1-3.2 5.4-3.2 4.2 0 6.8 4.6 5.2 8.9-2 5-10.6 10-10.6 10z" /></svg>{f.sticker}</E>}
     </div>
   );
   const titles = (
     <div className="ad-titles">
-      {f.kicker && <E k="kicker" className="ad-kicker">{f.kicker}</E>}
+      {f.kicker && <E k="kicker" className="ad-kicker">{f.kicker}<svg className="ad-deco" viewBox="0 0 40 40" aria-hidden="true"><path d="M16 34s-9-5.4-11.4-10.8C2.8 19.2 5.3 14.6 9.6 14.6c2.5 0 4.3 1.4 6.4 3.6 2.1-2.2 3.9-3.6 6.4-3.6 4.3 0 6.8 4.6 5 8.6C25 28.6 16 34 16 34z" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" /><path d="M27 9l3-6M32 13l6-3M22 7l-1-6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg></E>}
       {f.role && <E k="role" className="ad-role">{f.role}</E>}
       {(f.sub || f.place) && (
         <E k="titles" className="ad-sub">
           {f.sub && <span>{f.sub}</span>}
-          {f.place && <span className="ad-place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" /></svg>{f.place}</span>}
+          {f.place && <span className="ad-place"><svg className="ad-mini" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>{f.place}<svg className="ad-mini" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg></span>}
         </E>
       )}
       {f.tagline && ad.layout !== 'square' && <E k="tagline" className="ad-tagline">{f.tagline}</E>}
@@ -369,20 +373,21 @@ function AdSheet({ ad, picture, drawing, onEdit, exportSize }: {
   const contact = (f.phone || f.contactName) && (
     <E k="contact" className="ad-contact">
       <span className="ad-contact-label">{f.contactLabel}</span>
-      <span className="ad-contact-line"><span className="ad-phone">{f.phone}</span> {f.contactName}</span>
+      <span className="ad-contact-line"><span>{f.contactName}{f.contactName && f.phone ? ' - ' : ''}<span className="ad-phone">{f.phone}</span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></span>
     </E>
   );
   const suits = f.suits && (
     <E k="suits" className="ad-suits">
-      <svg className="ad-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
       <p><Highlight text={f.suits} word={f.suitsHighlight} /></p>
+      <svg className="ad-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
     </E>
   );
   const scope = f.scope.length > 0 && (
     <E k="scope" className="ad-box">
       <span className="ad-box-title">{f.scopeTitle}</span>
       <ul className="ad-scope">
-        {f.scope.map((s, i) => <li key={i}><span className="ad-ico">{s.icon}</span><span><b>{s.title}</b>{s.text && <small>{s.text}</small>}</span></li>)}
+        {f.scope.map((s, i) => <li key={i}><span><b>{s.title}</b>{s.text && <small>{s.text}</small>}</span><span className="ad-ico">{s.icon}</span></li>)}
       </ul>
     </E>
   );
@@ -423,6 +428,7 @@ function AdSheet({ ad, picture, drawing, onEdit, exportSize }: {
   const style = { ...colorVars, ...(exportSize ? { width: exportSize[0], height: exportSize[1] } : {}) } as CSSProperties;
   return (
     <div ref={ref} className={`ad-sheet ad-${ad.layout} pal-${ad.palette} ${exportSize ? 'is-export' : 'is-screen'}`} style={style}>
+      <div className="ad-in">
       {ad.layout === 'square' ? (
         <>
           <div className="ad-sq-text">
@@ -434,15 +440,16 @@ function AdSheet({ ad, picture, drawing, onEdit, exportSize }: {
         </>
       ) : (
         <>
-          <div className="ad-head">{titles}{pic}</div>
+          <div className="ad-head">{pic}{titles}</div>
           {f.intro && <E k="intro" className="ad-intro" as="p">{f.intro}</E>}
-          {f.homeLine && <E k="homeLine" className="ad-home" as="p"><span className="ad-ico">🏠</span>{f.homeLine}</E>}
-          {f.band && <E k="band" className="ad-band"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg><span>{f.band}</span></E>}
+          {f.homeLine && <E k="homeLine" className="ad-home" as="p"><span>{f.homeLine}</span><span className="ad-ico">🏠</span></E>}
+          {f.band && <E k="band" className="ad-band"><span>{f.band}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg></E>}
           {(scope || works) && <div className="ad-boxes">{scope}{works}</div>}
           {suits}
           {contact}
         </>
       )}
+      </div>
     </div>
   );
 }
@@ -456,7 +463,7 @@ function Highlight({ text, word }: { text: string; word: string }) {
 // ---------------------------------------------------------------- fix any text by hand
 const LABELS: Partial<Record<EditKey, string>> = {
   kicker: 'המילה הגדולה', role: 'התפקיד', sticker: 'המדבקה על התמונה', tagline: 'שורת המשפט', intro: 'הפסקה',
-  homeLine: 'שורת הבית', band: 'הפס הסגול', suits: 'למי זה מתאים',
+  homeLine: 'שורת הבית', band: 'הפס הכהה', suits: 'למי זה מתאים',
 };
 
 function EditSheet({ k, fields, busy, onClose, onSave }: {

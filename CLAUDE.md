@@ -597,15 +597,23 @@ Changes are asked in words too ("add purple", "a cup instead of the bottle"); un
 
 Image models write Hebrew beautifully but glitch on a poster full of text, so the work is split: Claude turns her
 free words into the ad's fields (headline, place, sticker, intro, scope / work boxes, who it suits, contact),
-Piko paints ONLY the picture (illustrated children, no text, flare portrait medium ~$0.035), and the app lays the
-text over a fixed design with real fonts (Secular One, Heebo, Playpen Sans Hebrew). Every word is tappable to fix.
+Piko makes ONLY the picture (a realistic photo of a child by default, no text, flare portrait medium ~$0.035), and the
+app lays the text over a fixed design with real fonts (Heebo, Playpen Sans Hebrew). Every word is tappable to fix.
+- **The template is her Ramat Gan ad (2026-12-29)**: mint page, the photo in the top-right corner fading into the
+  page, "דרושה" in blue script, the title in navy, the programme + place in green, a blue ribbon, a heart sticker on
+  the photo, a navy band, two green-titled boxes, a green "suits" band with a big heart, "name - phone" with a handset.
+  `EXAMPLE` in `services/ads.js` is that ad as fields (the model for tone and length).
 - Server: `services/ads.js`, `routes/ads.js` at `/api/therapy/ads` (super admin). Firestore `studioAds/{id}`,
   pictures in `adImages/{id}`. Never invents facts (salary, hours); the contact defaults to her previous ad's.
 - UI: `v2/pages/AdsStudio.tsx` + `ads.css`, `/studio/ads[/:adId]`. Shapes: poster (A4), story (9:16), square;
-  palettes rose / sky / mint / sun. Sized in container units with an auto-fit (`--k` shrinks the type until it fits).
+  palettes meadow (the template, default) / rose / sky / mint / sun / teal / lavender / coral / berry / navy / gold.
+  Sized in container units with an auto-fit (`--k` shrinks the type until it fits). The layout sits on an inner
+  `.ad-in`: cqw on the sheet itself measures the window, not the ad (that made the photo miss the corner).
+- The photo's soft edge is a `.ad-fade` overlay; the snapshot draws photos after the page, so `.ad-fade` (and the
+  sticker) are passed as `topSelector` to be drawn over the photo. The snapshot keeps the page's own background.
 - "שמירה כתמונה": html-to-image renders an off-screen 1080px copy. It can't read Google Fonts cross-origin, so
   `adFontCss()` fetches the Hebrew + Latin faces and passes them as `fontEmbedCSS`. On phones it opens the share sheet.
-- No real child's photo in an ad: the children are always painted.
+- No real child's photo in an ad: the child is always made by the image model.
 
 ## סטודיו קסם — when a video fails (analysis + clean the photo)
 

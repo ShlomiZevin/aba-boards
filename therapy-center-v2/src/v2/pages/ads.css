@@ -7,12 +7,14 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 
 .ad-sheet {
   --bg: #FBF5EC; --ink: #3B2350; --ink-2: #4A3A55; --accent: #E0607E; --soft: #F8E3E8; --band: #7A5C93; --line: #EBC9D2; --tape: #FCEFB4;
+  --accent-2: var(--accent); --ribbon: var(--accent); --heart: var(--soft); --suits-bg: var(--soft);
   --k: 1; container-type: inline-size; box-sizing: border-box; position: relative; overflow: hidden; direction: rtl;
   width: 100%; background: var(--bg); color: var(--ink);
   font-family: 'Heebo', 'Arial Hebrew', sans-serif;
-  display: flex; flex-direction: column; gap: calc(2cqw * var(--k)); padding: calc(4cqw * var(--k)) calc(4.6cqw * var(--k)) calc(5.2cqw * var(--k));
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
+/* meadow = her template (Ramat Gan ad, 2026-12-29): mint page, blue script word, navy title, green lines */
+.ad-sheet.pal-meadow { --bg: #E4F2E7; --ink: #1D3A6E; --ink-2: #2A4470; --accent: #2E7CC6; --accent-2: #5DAA6C; --soft: #D2EBD8; --band: #1F2D5E; --line: #8CC79A; --tape: #FCEFB4; --ribbon: #2B6CB5; --heart: #9CCBF0; --suits-bg: #A9D8B2; }
 .ad-sheet.pal-sky { --bg: #F2F7FB; --ink: #1E3654; --ink-2: #33475E; --accent: #2F8FCB; --soft: #DCEDF8; --band: #3D6E9C; --line: #BFDDF0; --tape: #FFF1B8; }
 .ad-sheet.pal-mint { --bg: #F3F8F2; --ink: #1F3D2C; --ink-2: #34503F; --accent: #3A9E66; --soft: #DDF0E3; --band: #4C7F62; --line: #C3E3CE; --tape: #FCEFB4; }
 .ad-sheet.pal-sun { --bg: #FFF8EC; --ink: #4A2C12; --ink-2: #5E4128; --accent: #E07B25; --soft: #FCE7CC; --band: #B4622A; --line: #F3D2AC; --tape: #FFF3C2; }
@@ -23,7 +25,10 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 .ad-sheet.pal-gold { --bg: #FFFAEB; --ink: #2A2216; --ink-2: #4A3F2E; --accent: #B8862B; --soft: #F6EBCB; --band: #2B2520; --line: #E9D9A8; --tape: #FFF3C2; }
 .ad-sheet.pal-berry { --bg: #FCF3F7; --ink: #45162F; --ink-2: #5C2F46; --accent: #C2367A; --soft: #F6DBE8; --band: #7E2457; --line: #EDC0D5; --tape: #FCEFB4; }
 
-.ad-sheet > * { flex-shrink: 0; }
+.ad-sheet { --pad-t: calc(4cqw * var(--k)); --pad-x: calc(4.6cqw * var(--k)); }
+/* the layout lives on an inner box: cqw on the sheet itself would measure the window, not the ad */
+.ad-in { box-sizing: border-box; min-height: 100%; display: flex; flex-direction: column; gap: calc(2cqw * var(--k)); padding: var(--pad-t) var(--pad-x) calc(5.2cqw * var(--k)); }
+.ad-in > * { flex-shrink: 0; }
 .ad-sheet.is-screen { max-width: 600px; border-radius: 10px; box-shadow: 0 1px 0 rgba(42,33,64,.05), 0 12px 30px -14px rgba(42,33,64,.4); }
 .ad-poster { aspect-ratio: 210 / 297; }
 .ad-story { aspect-ratio: 9 / 16; }
@@ -34,80 +39,99 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 .ad-e { cursor: pointer; border-radius: 1.2cqw; transition: box-shadow .15s; }
 .ad-e:hover, .ad-e:focus-visible { outline: none; box-shadow: 0 0 0 .5cqw color-mix(in srgb, var(--accent) 45%, transparent); }
 
-/* head: the words on the right, the picture on the left */
-.ad-head { display: grid; grid-template-columns: 1.3fr 1fr; gap: calc(3cqw * var(--k)); align-items: stretch; min-height: 0; }
-.ad-titles { display: flex; flex-direction: column; justify-content: center; gap: calc(.6cqw * var(--k)); text-align: center; padding-top: calc(1cqw * var(--k)); }
-.ad-kicker { font: 800 calc(9.5cqw * var(--k))/1.05 'Playpen Sans Hebrew', 'Heebo', sans-serif; color: var(--accent); transform: rotate(-4deg); margin-bottom: calc(1.2cqw * var(--k)); }
-.ad-role { font: 400 calc(10.5cqw * var(--k))/.98 'Secular One', 'Heebo', sans-serif; color: var(--ink); letter-spacing: -.02em; }
-.ad-sub { display: flex; flex-direction: column; align-items: center; font: 400 calc(5.6cqw * var(--k))/1.15 'Secular One', 'Heebo', sans-serif; color: var(--accent); margin-top: calc(1cqw * var(--k)); }
-.ad-place { display: inline-flex; align-items: center; gap: calc(.8cqw * var(--k)); }
-.ad-place svg { width: 5.4cqw; height: 5.4cqw; fill: var(--accent); flex: none; }
-.ad-pic { position: relative; border-radius: 4cqw; overflow: hidden; background: var(--soft); min-height: 0; }
-.ad-poster .ad-pic { aspect-ratio: 3 / 4; }
+/* head (her template): the picture fills the top-right corner and fades into the page; the words on the left */
+.ad-head { display: grid; grid-template-columns: 1fr 1.32fr; gap: calc(1cqw * var(--k)); align-items: stretch; min-height: 0; position: relative; }
+.ad-titles { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: calc(.4cqw * var(--k)); text-align: center; padding-top: calc(1cqw * var(--k)); position: relative; z-index: 1; }
+.ad-kicker { position: relative; font: 800 calc(11cqw * var(--k))/1.05 'Playpen Sans Hebrew', 'Heebo', sans-serif; color: var(--accent); transform: rotate(-4deg); margin-bottom: calc(.6cqw * var(--k)); }
+.ad-kicker .ad-deco { position: absolute; inset-inline-start: 100%; top: -12%; width: calc(9cqw * var(--k)); height: calc(9cqw * var(--k)); color: var(--accent); }
+.ad-role { font: 800 calc(12.4cqw * var(--k))/.98 'Heebo', sans-serif; color: var(--ink); letter-spacing: -.035em; }
+.ad-sub { display: flex; flex-direction: column; align-items: center; font: 800 calc(7.6cqw * var(--k))/1.08 'Heebo', sans-serif; color: var(--accent-2); letter-spacing: -.02em; margin-top: calc(.8cqw * var(--k)); }
+.ad-place { display: inline-flex; align-items: center; gap: calc(2.2cqw * var(--k)); }
+.ad-place .ad-mini { width: calc(4.2cqw * var(--k)); height: calc(4.2cqw * var(--k)); fill: var(--accent); flex: none; }
+.ad-place .ad-mini:last-child { transform: rotate(14deg) translateY(-20%); }
+.ad-place .ad-mini:first-child { transform: rotate(-10deg) translateY(25%); }
+.ad-pic { position: relative; min-height: 0; margin-top: calc(-1 * var(--pad-t)); margin-inline-start: calc(-1 * var(--pad-x)); }
+.ad-pic-frame { position: absolute; inset: 0; overflow: hidden; background: var(--soft); }
+.ad-poster .ad-pic { aspect-ratio: 4 / 5; }
 .ad-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+/* the soft edge: painted over the photo, so it also lands in the saved picture (drawn after the photo) */
+.ad-fade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to left, transparent 72%, var(--bg) 100%), linear-gradient(to bottom, transparent 74%, var(--bg) 100%); }
 .ad-pic-wait { position: absolute; inset: 0; display: grid; place-items: center; font: 600 3.4cqw 'Heebo', sans-serif; color: var(--ink-2); }
 .ad-pic-wait.is-busy { animation: cs-pulse 1.4s ease-in-out infinite; }
+/* the heart sticker on the picture's lower left corner */
 .ad-sticker {
-  position: absolute; left: calc(2.5cqw * var(--k)); bottom: calc(3cqw * var(--k)); max-width: 80%; padding: calc(1.4cqw * var(--k)) calc(2.6cqw * var(--k)); background: var(--tape); color: var(--ink);
-  font: 700 calc(3.5cqw * var(--k))/1.15 'Playpen Sans Hebrew', 'Heebo', sans-serif; text-align: center; text-wrap: balance; transform: rotate(-6deg);
-  border-radius: .8cqw; box-shadow: 0 .6cqw 1.6cqw rgba(60, 40, 20, .18);
+  position: absolute; left: calc(-1cqw * var(--k)); bottom: calc(-4cqw * var(--k)); width: calc(28cqw * var(--k)); aspect-ratio: 1.08; z-index: 2;
+  display: grid; place-items: center; padding: 0 calc(3cqw * var(--k)) calc(5.4cqw * var(--k)); box-sizing: border-box; color: var(--ink);
+  font: 700 calc(3.3cqw * var(--k))/1.18 'Playpen Sans Hebrew', 'Heebo', sans-serif; text-align: center; text-wrap: balance; transform: rotate(-8deg);
 }
+.ad-sticker > svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; fill: var(--heart); stroke: #fff; stroke-width: 1.1; filter: drop-shadow(0 .5cqw 1cqw rgba(30, 50, 80, .22)); overflow: visible; }
 
 .ad-tagline {
-  align-self: center; padding: calc(1.6cqw * var(--k)) calc(4cqw * var(--k)); border: calc(.45cqw * var(--k)) dashed var(--accent); border-radius: calc(2.4cqw * var(--k)); background: var(--soft);
-  font: 700 calc(3.4cqw * var(--k))/1.3 'Heebo', sans-serif; color: var(--ink); text-align: center;
+  position: relative; align-self: stretch; margin: calc(2cqw * var(--k)) calc(-2cqw * var(--k)) 0 calc(-6cqw * var(--k)); padding: calc(1.5cqw * var(--k)) calc(5cqw * var(--k));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ribbon) 82%, white), var(--ribbon)); color: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3cqw) 50%, 100% 100%, 0 100%, 3cqw 50%);
+  font: 700 calc(3.4cqw * var(--k))/1.25 'Heebo', sans-serif; text-align: center; text-wrap: balance; white-space: normal;
 }
-.ad-intro { margin: 0; font: 500 calc(3cqw * var(--k))/1.5 'Heebo', sans-serif; text-align: center; color: var(--ink); text-wrap: balance; }
-.ad-home { margin: 0; display: flex; align-items: center; justify-content: center; gap: calc(2cqw * var(--k)); font: 500 calc(2.8cqw * var(--k))/1.45 'Heebo', sans-serif; color: var(--ink-2); text-align: center; text-wrap: balance; }
+.ad-intro { margin: calc(1cqw * var(--k)) 0 0; font: 600 calc(3.25cqw * var(--k))/1.5 'Heebo', sans-serif; text-align: center; color: var(--ink); text-wrap: balance; }
+.ad-home { margin: 0; display: flex; align-items: center; justify-content: center; gap: calc(2cqw * var(--k)); font: 600 calc(3.1cqw * var(--k))/1.45 'Heebo', sans-serif; color: var(--ink); text-align: center; text-wrap: balance; }
+.ad-home .ad-ico { font-size: 2.2em; }
 .ad-ico { font-size: 1.6em; line-height: 1; flex: none; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
 .ad-ico.sm { font-size: 1.25em; }
 .ad-band {
   display: flex; align-items: center; justify-content: center; gap: calc(2.6cqw * var(--k)); padding: calc(2.4cqw * var(--k)) calc(4cqw * var(--k)); border-radius: calc(2.4cqw * var(--k));
-  background: var(--band); color: #fff; font: 600 calc(3.3cqw * var(--k))/1.35 'Heebo', sans-serif; text-align: center; text-wrap: balance;
+  background: var(--band); color: #fff; font: 700 calc(3.5cqw * var(--k))/1.4 'Heebo', sans-serif; text-align: center; text-wrap: balance;
 }
-.ad-band svg, .ad-heart { flex: none; width: 6.5cqw; height: 6.5cqw; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.ad-band svg, .ad-heart { flex: none; width: 8cqw; height: 8cqw; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.ad-band svg { stroke: color-mix(in srgb, var(--accent-2) 55%, white); }
 
 .ad-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2.6cqw * var(--k)); }
 .ad-box {
-  position: relative; border: .35cqw solid var(--line); border-radius: 2.6cqw; background: #fff;
+  position: relative; border: .4cqw solid var(--line); border-radius: 2.6cqw; background: color-mix(in srgb, white 62%, transparent);
   padding: calc(5cqw * var(--k)) calc(3cqw * var(--k)) calc(2.6cqw * var(--k)); display: flex; flex-direction: column; gap: calc(1.4cqw * var(--k)); margin-top: calc(2.4cqw * var(--k));
 }
 .ad-box-title {
   position: absolute; top: -2.6cqw; left: 50%; transform: translateX(-50%); white-space: nowrap;
-  padding: calc(.9cqw * var(--k)) calc(4cqw * var(--k)); border-radius: calc(99cqw * var(--k)); background: var(--soft); border: calc(.3cqw * var(--k)) solid var(--line);
-  font: 700 calc(3.5cqw * var(--k))/1.1 'Heebo', sans-serif; color: var(--ink);
+  padding: calc(1cqw * var(--k)) calc(4.4cqw * var(--k)); border-radius: calc(1.6cqw * var(--k)); background: var(--accent-2); border: 0; box-shadow: 0 .4cqw 0 color-mix(in srgb, var(--accent-2) 70%, black);
+  font: 700 calc(3.6cqw * var(--k))/1.1 'Heebo', sans-serif; color: #fff;
 }
 .ad-scope { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(1.6cqw * var(--k)); }
-.ad-scope li { display: flex; align-items: center; gap: calc(2.2cqw * var(--k)); font: calc(3.15cqw * var(--k))/1.3 'Heebo', sans-serif; }
-.ad-scope li + li { border-top: calc(.3cqw * var(--k)) dotted var(--line); padding-top: calc(1.6cqw * var(--k)); }
-.ad-scope li > span:last-child { display: flex; flex-direction: column; gap: calc(.3cqw * var(--k)); }
+.ad-scope li { display: flex; align-items: center; justify-content: space-between; gap: calc(2.2cqw * var(--k)); font: calc(3.15cqw * var(--k))/1.3 'Heebo', sans-serif; color: var(--ink); }
+.ad-scope li + li { border-top: calc(.35cqw * var(--k)) dashed var(--line); padding-top: calc(1.6cqw * var(--k)); }
+.ad-scope li > span:first-child { display: flex; flex-direction: column; gap: calc(.3cqw * var(--k)); }
 .ad-scope b { font-weight: 700; font-size: calc(3.4cqw * var(--k)); }
-.ad-scope small { font-size: calc(2.6cqw * var(--k)); color: var(--ink-2); }
-.ad-works-lead { font: 500 calc(3cqw * var(--k))/1.3 'Heebo', sans-serif; text-align: center; }
+.ad-scope small { font-size: calc(2.6cqw * var(--k)); color: var(--ink-2); text-wrap: balance; }
+.ad-works-lead { font: 600 calc(3cqw * var(--k))/1.3 'Heebo', sans-serif; text-align: center; color: var(--ink); }
 .ad-works { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.ad-works li { display: flex; align-items: center; justify-content: space-between; gap: calc(2cqw * var(--k)); padding: calc(.9cqw * var(--k)) calc(1cqw * var(--k)); font: 500 calc(3.1cqw * var(--k))/1.3 'Heebo', sans-serif; }
-.ad-works li + li { border-top: .3cqw dotted var(--line); }
+.ad-works li { display: flex; align-items: center; justify-content: space-between; gap: calc(2cqw * var(--k)); padding: calc(.9cqw * var(--k)) calc(1cqw * var(--k)); font: 600 calc(3.1cqw * var(--k))/1.3 'Heebo', sans-serif; color: var(--ink); }
+.ad-works li + li { border-top: .3cqw solid color-mix(in srgb, var(--line) 60%, transparent); }
 
-.ad-suits { display: flex; align-items: center; gap: calc(2.4cqw * var(--k)); padding: calc(2.4cqw * var(--k)) calc(3.4cqw * var(--k)); border-radius: calc(2.6cqw * var(--k)); background: var(--soft); border: calc(.35cqw * var(--k)) solid var(--line); }
-.ad-suits .ad-heart { width: 9cqw; height: 9cqw; fill: var(--accent); stroke: none; transform: rotate(-12deg); }
-.ad-suits p { margin: 0; flex: 1; font: 700 calc(3.2cqw * var(--k))/1.45 'Heebo', sans-serif; color: var(--ink); text-align: center; text-wrap: balance; }
+.ad-suits { position: relative; display: flex; align-items: center; gap: calc(2.4cqw * var(--k)); padding: calc(2.8cqw * var(--k)) calc(4cqw * var(--k)); border-radius: calc(2.6cqw * var(--k)); background: var(--suits-bg); }
+.ad-suits .ad-heart { width: 13cqw; height: 13cqw; margin: calc(-3cqw * var(--k)) 0 calc(-3cqw * var(--k)) calc(-2cqw * var(--k)); fill: var(--accent); stroke: none; transform: rotate(-14deg); filter: drop-shadow(0 .5cqw .8cqw rgba(20, 40, 80, .2)); }
+.ad-suits p { margin: 0; flex: 1; font: 700 calc(3.5cqw * var(--k))/1.45 'Heebo', sans-serif; color: var(--ink); text-align: center; text-wrap: balance; }
 .ad-sheet .ad-suits mark { background: none !important; padding: 0 !important; color: var(--accent) !important; }
 
 .ad-contact { display: flex; flex-direction: column; align-items: center; gap: calc(.2cqw * var(--k)); margin-top: auto; }
-.ad-contact-label { font: 500 calc(2.9cqw * var(--k))/1.2 'Heebo', sans-serif; color: var(--ink-2); }
-.ad-contact-line { font: 700 calc(4.4cqw * var(--k))/1.2 'Heebo', sans-serif; color: var(--ink); }
+.ad-contact-label { font: 700 calc(3.1cqw * var(--k))/1.2 'Heebo', sans-serif; color: var(--accent); }
+.ad-contact-line { display: inline-flex; align-items: center; gap: calc(2cqw * var(--k)); font: 800 calc(5cqw * var(--k))/1.2 'Heebo', sans-serif; color: var(--ink); }
+.ad-contact-line svg { width: calc(6cqw * var(--k)); height: calc(6cqw * var(--k)); fill: var(--ink); flex: none; order: 2; }
 .ad-phone { direction: ltr; unicode-bidi: isolate; letter-spacing: .02em; }
 
 /* story 9:16: the picture on top, wide */
-.ad-story { gap: calc(2.6cqw * var(--k)); padding-top: calc(5cqw * var(--k)); }
+.ad-story { --pad-t: calc(5cqw * var(--k)); }
+.ad-story > .ad-in { gap: calc(2.6cqw * var(--k)); }
 .ad-story .ad-head { grid-template-columns: 1fr; gap: calc(3cqw * var(--k)); }
-.ad-story .ad-pic { order: -1; aspect-ratio: 16 / 11; }
+.ad-story .ad-pic { order: -1; aspect-ratio: 16 / 11; margin-inline: calc(-1 * var(--pad-x)); margin-top: calc(-1 * var(--pad-t)); }
+.ad-story .ad-fade { background: linear-gradient(to bottom, transparent 70%, var(--bg) 100%); }
+.ad-story .ad-tagline { margin-inline: calc(-1 * var(--pad-x)); }
 .ad-story .ad-titles { padding: 0; }
 .ad-story .ad-kicker { font-size: calc(10cqw * var(--k)); margin: 0; }
 
 /* square: words right, picture left, only the essentials */
-.ad-square { flex-direction: row; gap: calc(3cqw * var(--k)); padding: calc(4.5cqw * var(--k)); }
-.ad-square .ad-pic { flex: 0 0 44%; }
+.ad-square { --pad-t: calc(4.5cqw * var(--k)); --pad-x: calc(4.5cqw * var(--k)); }
+.ad-square > .ad-in { flex-direction: row; gap: calc(3cqw * var(--k)); padding: var(--pad-t); height: 100%; }
+.ad-square .ad-pic { flex: 0 0 44%; margin: calc(-1 * var(--pad-t)); margin-inline-start: 0; }
+.ad-square .ad-fade { background: linear-gradient(to right, transparent 70%, var(--bg) 100%); }
+.ad-square .ad-sticker { left: auto; right: calc(2cqw * var(--k)); bottom: calc(6cqw * var(--k)); }
 .ad-sq-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: calc(2cqw * var(--k)); }
 .ad-square .ad-titles { flex: 1; }
 .ad-square .ad-kicker { font-size: calc(9.5cqw * var(--k)); }
@@ -115,6 +139,8 @@ html.nb .ad-preview { display: flex; justify-content: center; }
 .ad-square .ad-sub { font-size: calc(5.4cqw * var(--k)); }
 .ad-sq-scope { display: flex; flex-direction: column; gap: calc(1.2cqw * var(--k)); align-items: center; font: 700 calc(3.6cqw * var(--k))/1.25 'Heebo', sans-serif; text-align: center; }
 .ad-square .ad-contact { margin: 0; }
+.ad-square .ad-contact-line { font-size: calc(4.1cqw * var(--k)); }
+.ad-contact-line > span { white-space: nowrap; }
 
 /* print: the same picture "שמירה כתמונה" makes, fitted inside the page (never cut) */
 @media print {
@@ -122,3 +148,4 @@ html.nb .ad-preview { display: flex; justify-content: center; }
   .ad-print-img { display: block; max-width: 100%; max-height: 100vh; width: auto; height: auto; object-fit: contain; }
   .ad-print-poster { width: 100%; }
 }
+.ad-story .ad-sticker { left: calc(3cqw * var(--k)); }
